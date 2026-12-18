@@ -112,10 +112,9 @@ if IS_PRODUCTION:
     }
 
     AWS_STORAGE_BUCKET_NAME = media_bucket
-    AWS_S3_REGION_NAME = os.getenv(
-        'AWS_S3_REGION_NAME',
-        os.getenv('AWS_REGION', 'ap-south-1'),
-    )
+    # DigitalOcean Spaces (S3-compatible). Bangalore region is 'blr1'.
+    AWS_S3_ENDPOINT_URL = os.getenv('AWS_S3_ENDPOINT_URL') or None
+    AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'blr1')
     AWS_DEFAULT_ACL = None
     AWS_QUERYSTRING_AUTH = True
     AWS_QUERYSTRING_EXPIRE = 300
@@ -146,7 +145,7 @@ if FRONTEND_BUILD_DIR.is_dir():
     STATICFILES_DIRS = [FRONTEND_BUILD_DIR]
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Requests reach Django over HTTP from the ALB, which terminates HTTPS.
+# Caddy terminates HTTPS and forwards requests to Django over HTTP.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 if IS_PRODUCTION:
     SECURE_SSL_REDIRECT = True
@@ -166,7 +165,7 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'core.exception_handler.api_exception_handler',
 }
 
-# Logs go to stderr so gunicorn and the container runtime (CloudWatch) capture them.
+# Logs go to stderr so gunicorn and the Docker runtime (docker logs) capture them.
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()
 LOGGING = {
     'version': 1,

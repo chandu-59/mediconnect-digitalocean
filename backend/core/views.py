@@ -516,9 +516,9 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
         serializer.save(case_sheet=cs, complaint=reason)
         complaint = serializer.instance
         logger.info(
-            "Chief complaint created id=%s patient_id=%s case_sheet_id=%s note_mode=%s voice_note=%s scribble=%s",
+            "Chief complaint created id=%s patient_id=%s case_sheet_id=%s note_mode=%s scribble=%s",
             complaint.id, patient_id, cs.id, complaint.note_mode,
-            bool(complaint.voice_note), bool(complaint.scribble),
+            bool(complaint.scribble),
         )
 
             

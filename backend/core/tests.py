@@ -13,7 +13,6 @@ from .serializers import (
     ChiefComplaintSerializer,
     CaseSheetSerializer,
     MAX_SCRIBBLE_SIZE,
-    MAX_VOICE_NOTE_SIZE,
 )
 
 
@@ -72,100 +71,6 @@ class SmokeTest(TestCase):
         resp = client.get('/doctors/')
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(len(resp.json()) >= 1)
-
-
-class VoiceNoteValidationTests(SimpleTestCase):
-    def test_accepts_valid_webm_audio(self):
-        upload = SimpleUploadedFile(
-            "note.webm",
-            b"\x1a\x45\xdf\xa3audio",
-            content_type="audio/webm;codecs=opus",
-        )
-        serializer = ChiefComplaintSerializer(
-            data={"voice_note": upload},
-            partial=True,
-        )
-
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-
-    def test_rejects_oversized_voice_note(self):
-        upload = SimpleUploadedFile(
-            "note.webm",
-            b"\x1a\x45\xdf\xa3" + b"x" * MAX_VOICE_NOTE_SIZE,
-            content_type="audio/webm",
-        )
-        serializer = ChiefComplaintSerializer(
-            data={"voice_note": upload},
-            partial=True,
-        )
-
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("voice_note", serializer.errors)
-
-    def test_rejects_unsupported_or_misrepresented_audio(self):
-        for name, content, content_type in (
-            ("note.mp3", b"ID3audio", "audio/mpeg"),
-            ("note.webm", b"not audio", "audio/webm"),
-        ):
-            with self.subTest(name=name):
-                upload = SimpleUploadedFile(
-                    name,
-                    content,
-                    content_type=content_type,
-                )
-                serializer = ChiefComplaintSerializer(
-                    data={"voice_note": upload},
-                    partial=True,
-                )
-
-                self.assertFalse(serializer.is_valid())
-                self.assertIn("voice_note", serializer.errors)
-
-
-class VoiceNoteAccessTests(TestCase):
-    def setUp(self):
-        self.client = APIClient()
-        self.patient = User.objects.create_user(
-            phone="9876543201",
-            password="StrongPass123!",
-            role="patient",
-        )
-        self.other_patient = User.objects.create_user(
-            phone="9876543202",
-            password="StrongPass123!",
-            role="patient",
-        )
-        self.case_sheet = CaseSheet.objects.create(
-            patient=self.patient,
-            clinical_notes="Private notes",
-        )
-        ChiefComplaint.objects.create(
-            case_sheet=self.case_sheet,
-            complaint="Private complaint",
-            voice_note="voice_notes/private/recording.webm",
-        )
-
-    def test_anonymous_user_cannot_retrieve_voice_note_url(self):
-        response = self.client.get(f"/casesheets/{self.case_sheet.pk}/")
-
-        self.assertEqual(response.status_code, 401)
-        self.assertNotContains(
-            response,
-            "voice_notes/private/recording.webm",
-            status_code=401,
-        )
-
-    def test_other_patient_cannot_retrieve_voice_note_url(self):
-        self.client.force_authenticate(self.other_patient)
-
-        response = self.client.get(f"/casesheets/{self.case_sheet.pk}/")
-
-        self.assertEqual(response.status_code, 404)
-        self.assertNotContains(
-            response,
-            "voice_notes/private/recording.webm",
-            status_code=404,
-        )
 
 
 class AppointmentCodeTests(TestCase):

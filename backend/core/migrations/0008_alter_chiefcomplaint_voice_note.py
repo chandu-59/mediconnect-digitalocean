@@ -14,6 +14,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='chiefcomplaint',
             name='voice_note',
-            field=models.FileField(blank=True, null=True, upload_to=core.models.voice_note_upload_path),
+            field=models.FileField(blank=True, null=True, upload_to='voice_notes/'),
         ),
     ]

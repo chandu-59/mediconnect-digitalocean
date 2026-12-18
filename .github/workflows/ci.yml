@@ -46,102 +46,76 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
+      packages: write
     env:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
-      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
-      ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Validate deployment configuration
         run: |
           set -euo pipefail
-          for name in AWS_REGION ECR_REPOSITORY ECS_CLUSTER ECS_SERVICE ECS_CONTAINER_NAME; do
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH PUBLIC_API_URL; do
             if [ -z "${!name}" ]; then
               echo "::error::Set the GitHub Actions variable $name"
               exit 1
             fi
           done
-          if [ -z "$AWS_ROLE_ARN" ]; then
-            echo "::error::Set the GitHub Actions secret AWS_ROLE_ARN"
-            exit 1
-          fi
+          for name in DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set the GitHub Actions secret $name"
+              exit 1
+            fi
+          done
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push image
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           set -euo pipefail
-          IMAGE_URI="$REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
           docker build --platform linux/amd64 \
-            --build-arg VITE_API_BASE=https://api.madhavshomeo.in \
+            --build-arg VITE_API_BASE="$PUBLIC_API_URL" \
             -f backend/Dockerfile \
-            -t "$IMAGE_URI" .
-          docker push "$IMAGE_URI"
-          echo "IMAGE_URI=$IMAGE_URI" >> "$GITHUB_ENV"
+            -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
-      - name: Register task definition and deploy
+      - name: Deploy to Droplet
         run: |
           set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > known_hosts
+          SSH_OPTS=(-i deploy_key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes)
+          TARGET="$DEPLOY_USER@$DEPLOY_HOST"
 
-          TASK_DEFINITION_ARN="$(aws ecs describe-services \
-            --cluster "$ECS_CLUSTER" \
-            --services "$ECS_SERVICE" \
-            --query 'services[0].taskDefinition' \
-            --output text)"
-          if [ -z "$TASK_DEFINITION_ARN" ] || [ "$TASK_DEFINITION_ARN" = "None" ]; then
-            echo "::error::Could not find the ECS service or its task definition"
-            exit 1
-          fi
+          ssh "${SSH_OPTS[@]}" "$TARGET" "mkdir -p '$DEPLOY_PATH'"
+          scp "${SSH_OPTS[@]}" deploy/docker-compose.yml deploy/Caddyfile deploy/backup-postgres.sh \
+            "$TARGET:$DEPLOY_PATH/"
+          ssh "${SSH_OPTS[@]}" "$TARGET" "cd '$DEPLOY_PATH' && chmod +x backup-postgres.sh && \
+            MEDICONNECT_IMAGE='$IMAGE' docker compose pull web && \
+            MEDICONNECT_IMAGE='$IMAGE' docker compose up -d --remove-orphans && \
+            docker image prune -f"
 
-          aws ecs describe-task-definition \
-            --task-definition "$TASK_DEFINITION_ARN" \
-            --query taskDefinition \
-            --output json > task-definition.json
-
-          jq --arg name "$ECS_CONTAINER_NAME" --arg image "$IMAGE_URI" '
-            if any(.containerDefinitions[]; .name == $name) then
-              (.containerDefinitions |= map(
-                if .name == $name then .image = $image else . end
-              ))
-            else
-              error("Container name not found in task definition: " + $name)
-            end
-            | del(
-                .taskDefinitionArn,
-                .revision,
-                .status,
-                .requiresAttributes,
-                .compatibilities,
-                .registeredAt,
-                .registeredBy,
-                .deregisteredAt
-              )
-          ' task-definition.json > task-definition-register.json
-
-          NEW_TASK_DEFINITION_ARN="$(aws ecs register-task-definition \
-            --cli-input-json file://task-definition-register.json \
-            --query 'taskDefinition.taskDefinitionArn' \
-            --output text)"
-
-          aws ecs update-service \
-            --cluster "$ECS_CLUSTER" \
-            --service "$ECS_SERVICE" \
-            --task-definition "$NEW_TASK_DEFINITION_ARN"
-          aws ecs wait services-stable \
-            --cluster "$ECS_CLUSTER" \
-            --services "$ECS_SERVICE"
+      - name: Verify health endpoint
+        run: |
+          for attempt in $(seq 1 24); do
+            if curl -fsS "$PUBLIC_API_URL/health/"; then
+              echo
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Health check failed for $PUBLIC_API_URL/health/"
+          exit 1

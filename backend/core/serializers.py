@@ -1,5 +1,3 @@
-import os
-
 from rest_framework import serializers
 from django.utils import timezone
 
@@ -19,13 +17,7 @@ from .models import (
 from patients.models import User as Patient
 
 
-MAX_VOICE_NOTE_SIZE = 10 * 1024 * 1024
 MAX_SCRIBBLE_SIZE = 5 * 1024 * 1024
-VOICE_NOTE_FORMATS = {
-    ".webm": ({"audio/webm"}, b"\x1a\x45\xdf\xa3"),
-    ".ogg": ({"audio/ogg", "application/ogg"}, b"OggS"),
-    ".m4a": ({"audio/mp4", "audio/x-m4a"}, b"ftyp"),
-}
 
 
 class MediKitSerializer(serializers.ModelSerializer):
@@ -299,7 +291,6 @@ class ChiefComplaintSerializer(serializers.ModelSerializer):
             "complaint",
             "visit_summary",
             "visit_at",
-            "voice_note",
             "note_mode",
             "scribble",
             "prescriptions",
@@ -322,34 +313,6 @@ class ChiefComplaintSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"scribble": "A scribble image is required in scribble mode."})
         return attrs
 
-    def validate_voice_note(self, value):
-        if value.size > MAX_VOICE_NOTE_SIZE:
-            raise serializers.ValidationError(
-                "Voice notes must be 10 MB or smaller."
-            )
-
-        extension = os.path.splitext(value.name)[1].lower()
-        allowed_types = VOICE_NOTE_FORMATS.get(extension)
-        content_type = (value.content_type or "").split(";", 1)[0].strip().lower()
-        if not allowed_types or content_type not in allowed_types[0]:
-            raise serializers.ValidationError(
-                "Upload a WebM, Ogg, or M4A audio file."
-            )
-
-        signature = value.read(12)
-        value.seek(0)
-        expected_signature = allowed_types[1]
-        signature_matches = (
-            signature[4:8] == expected_signature
-            if extension == ".m4a"
-            else signature.startswith(expected_signature)
-        )
-        if not signature_matches:
-            raise serializers.ValidationError(
-                "The uploaded file does not match its audio format."
-            )
-
-        return value
 
 
 # =========================
