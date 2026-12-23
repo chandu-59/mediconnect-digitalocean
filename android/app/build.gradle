@@ -14,6 +14,13 @@ def deployTarget = new Properties()
 rootProject.file("../deploy/targets/digitalocean.env").withInputStream { deployTarget.load(it) }
 def appUrl = deployTarget.getProperty("PUBLIC_API_URL")
 
+// The release key lives outside the repository (see README). Without it the release APK is unsigned.
+def signingFile = new File(System.getProperty("user.home"), "mediconnect-signing/signing.properties")
+def signing = new Properties()
+if (signingFile.exists()) {
+    signingFile.withInputStream { signing.load(it) }
+}
+
 android {
     namespace "in.madhavshomeo.mediconnect"
     compileSdk 36
@@ -31,11 +38,20 @@ android {
         buildConfig true
     }
 
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile file(signing.getProperty("storeFile"))
+                storePassword signing.getProperty("storePassword")
+                keyAlias signing.getProperty("keyAlias")
+                keyPassword signing.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signed with this machine's debug key for direct installs.
-            // Publishing to Google Play requires a dedicated upload key.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.findByName("release")
         }
     }
 

@@ -48,6 +48,16 @@ The APK is written to `app\build\outputs\apk\release\app-release.apk`.
 
 ## Signing
 
-The release APK is signed with the debug key of the machine that built it (`%USERPROFILE%\.android\debug.keystore`). This is fine for installing it yourself. An APK built on another machine can't update an existing install; uninstall the old app first, then log in again.
+The release APK is signed with a permanent key in `%USERPROFILE%\mediconnect-signing\` (`mediconnect-release.jks` and `signing.properties`, which holds its password). **Back up both files and never commit them.** If they are lost, no update can be installed over the existing app.
 
-Publishing to Google Play requires a dedicated upload key and an `.aab` build. Increase `versionCode` in [`app/build.gradle`](app/build.gradle) for each release.
+On a machine without these files, the release build produces an unsigned APK that can't be installed.
+
+## Publishing the download
+
+The login pages offer **Download Android app** to Android browsers. It serves `frontend/public/download/mediconnect.apk`. To publish a new version:
+
+1. Increase `versionCode` and `versionName` in [`app/build.gradle`](app/build.gradle).
+2. Build the release APK and copy it to `frontend\public\download\mediconnect.apk`.
+3. Commit and deploy. Phones don't update on their own: users download and install the new version.
+
+Publishing to Google Play requires an `.aab` build and a Play Console account.
