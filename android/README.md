@@ -9,8 +9,20 @@ The app adds what a plain WebView lacks:
 - File attachments use the phone's file picker.
 - Voice dictation asks for microphone access.
 - A retry screen appears when the server can't be reached.
+- Push notifications appear in the phone's notification bar, even when the app is closed.
 
 It needs an internet connection and Android 8.0 or later.
+
+## Push notifications
+
+The server sends a push through Firebase Cloud Messaging for every new in-app notification (new appointment, status change, Medi-Kit requested or provided).
+
+1. At [console.firebase.google.com](https://console.firebase.google.com), create a project. Google Analytics isn't needed.
+2. Add an Android app with the package name `in.madhavshomeo.mediconnect`. Download `google-services.json` into `android/app/`. Git ignores it; keep a copy.
+3. Give the server a service account key: see "Push notifications" in [`DIGITALOCEAN_DEPLOYMENT.md`](../DIGITALOCEAN_DEPLOYMENT.md).
+4. Rebuild and reinstall the app.
+
+The app asks for notification permission after the first login. Signing out stops notifications on that phone. Messages can include patient names; they're hidden on the lock screen if the phone is set to hide sensitive content.
 
 ## Build
 

@@ -5,9 +5,11 @@ import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.PermissionRequest;
@@ -29,8 +31,11 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Objects;
 
 public class MainActivity extends ComponentActivity {
@@ -48,6 +53,9 @@ public class MainActivity extends ComponentActivity {
 
     private final ActivityResultLauncher<String> microphonePermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), this::onMicrophonePermission);
+
+    private final ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> { });
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -69,6 +77,7 @@ public class MainActivity extends ComponentActivity {
 
         webView.setWebViewClient(new AppWebViewClient());
         webView.setWebChromeClient(new AppWebChromeClient());
+        installAppBridge();
 
         findViewById(R.id.retry_button).setOnClickListener(v -> {
             offlineView.setVisibility(View.GONE);
@@ -86,8 +95,50 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
-        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+        if (savedInstanceState == null) {
+            webView.loadUrl(startUrl(getIntent()));
+        } else if (webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(BuildConfig.APP_URL);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.hasExtra(PushService.EXTRA_KIND)) {
+            webView.loadUrl(startUrl(intent));
+        }
+    }
+
+    /** A tapped notification opens the screen it is about. */
+    private static String startUrl(Intent intent) {
+        String kind = intent.getStringExtra(PushService.EXTRA_KIND);
+        if (kind == null) {
+            return BuildConfig.APP_URL;
+        }
+        return BuildConfig.APP_URL + (kind.startsWith("medikit") ? "/my-medi-kit" : "/dashboard");
+    }
+
+    private void installAppBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            return;
+        }
+        String origin = APP_URI.getScheme() + "://" + APP_URI.getEncodedAuthority();
+        WebViewCompat.addWebMessageListener(webView, "mediconnectApp",
+                Collections.singleton(origin), new AppBridge(this, this::askForNotifications));
+    }
+
+    /** Asked once, after the first sign-in, so the reason for the prompt is clear. */
+    private void askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (!prefs.getBoolean("askedForNotifications", false)) {
+            prefs.edit().putBoolean("askedForNotifications", true).apply();
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
     }
 

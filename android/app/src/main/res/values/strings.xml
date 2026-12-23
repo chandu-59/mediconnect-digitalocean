@@ -4,4 +4,10 @@
     <string name="offline_message">Can\'t reach MediConnect.\nCheck your internet connection and try again.</string>
     <string name="retry">Retry</string>
     <string name="no_app_for_link">No app on this phone can open that link.</string>
+    <string name="channel_updates">Appointments and Medi-Kit</string>
+    <string name="notification_hidden">You have a new notification</string>
+    <string name="title_appointment_booked">New appointment</string>
+    <string name="title_appointment_status">Appointment update</string>
+    <string name="title_medikit_requested">Medi-Kit requested</string>
+    <string name="title_medikit_provided">Medi-Kit provided</string>
 </resources>

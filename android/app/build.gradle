@@ -2,6 +2,13 @@ plugins {
     id "com.android.application"
 }
 
+// Push notifications need the Firebase config. Without it the app builds, but never registers.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+} else {
+    logger.warn("app/google-services.json is missing: building without push notifications")
+}
+
 // The app loads the same URL that CI deploys to.
 def deployTarget = new Properties()
 rootProject.file("../deploy/targets/digitalocean.env").withInputStream { deployTarget.load(it) }
@@ -15,8 +22,8 @@ android {
         applicationId "in.madhavshomeo.mediconnect"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         buildConfigField "String", "APP_URL", "\"${appUrl}\""
     }
 
@@ -40,4 +47,13 @@ android {
 
 dependencies {
     implementation "androidx.activity:activity:1.10.1"
+    implementation "androidx.webkit:webkit:1.14.0"
+    implementation platform("com.google.firebase:firebase-bom:35.3.0")
+    implementation "com.google.firebase:firebase-messaging"
+    implementation "com.google.firebase:firebase-installations"
+
+    constraints {
+        // Firebase pulls in an old fragment library that breaks activity result callbacks.
+        implementation "androidx.fragment:fragment:1.8.9"
+    }
 }
