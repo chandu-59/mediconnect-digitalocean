@@ -67,6 +67,18 @@ Reconnect again so the `docker` group applies.
 
 CI copies `docker-compose.yml`, `Caddyfile`, and `backup-postgres.sh` to `/opt/mediconnect` on each deploy. It never copies `.env`.
 
+**Push notifications for the Android app (optional).** In the Firebase console, open Project settings > Service accounts > Generate new private key. Keep the downloaded file out of Git. Encode it on your computer (PowerShell):
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Downloads\<key>.json")) | Set-Clipboard
+```
+
+On the Droplet, add it to `/opt/mediconnect/.env` as `FIREBASE_CREDENTIALS_BASE64=<paste>`, then recreate the web container, using the image that is already running:
+
+```sh
+cd /opt/mediconnect && MEDICONNECT_IMAGE=$(docker inspect --format '{{.Config.Image}}' mediconnect-web-1) docker compose up -d web
+```
+
 ## 5. Create the Spaces buckets
 
 In the Bangalore (`blr1`) region, create two **private** buckets:

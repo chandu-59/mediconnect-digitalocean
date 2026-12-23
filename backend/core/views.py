@@ -26,6 +26,7 @@ from .models import (
     FollowUp,
     MediKit,
     Notification,
+    DeviceToken,
 )
 
 from .serializers import (
@@ -44,6 +45,7 @@ from .serializers import (
     MediKitFulfillmentSerializer,
     MediKitProvisionSerializer,
     NotificationSerializer,
+    DeviceTokenSerializer,
 )
 from .notifications import describe_time, display_name, notify, notify_doctor
 from .permissions import IsDoctor, IsPatient
@@ -198,6 +200,32 @@ class NotificationReadAllView(APIView):
 
     def post(self, request):
         Notification.objects.filter(recipient=request.user, is_read=False).update(is_read=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DeviceRegisterView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = DeviceTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        # A phone belongs to whoever signed in on it last.
+        DeviceToken.objects.update_or_create(
+            token=serializer.validated_data["token"], defaults={"user": request.user}
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DeviceUnregisterView(APIView):
+    # Used at sign-out, when the access token may already have expired.
+    # Knowing the device's secret push token is the authorization.
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = DeviceTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        DeviceToken.objects.filter(token=serializer.validated_data["token"]).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

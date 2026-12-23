@@ -3,6 +3,7 @@ from django.utils import timezone
 from patients.models import User as Patient
 
 from .models import Notification
+from .push import push_notification
 
 
 def display_name(user):
@@ -16,7 +17,8 @@ def describe_time(value):
 def notify(recipient, kind, message):
     if recipient is None:
         return
-    Notification.objects.create(recipient=recipient, kind=kind, message=message[:500])
+    notification = Notification.objects.create(recipient=recipient, kind=kind, message=message[:500])
+    push_notification(notification)
 
 
 def notify_doctor(doctor_id, kind, message):

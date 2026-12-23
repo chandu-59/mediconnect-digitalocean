@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { Api } from "../api/api";
+import { syncAppSession } from "../utils/appBridge";
 import { createLogger } from "../utils/logger";
 
 const log = createLogger("auth");
@@ -12,6 +13,9 @@ export function AuthProvider({ children }) {
   });
 
   const [token, setToken] = useState(() => localStorage.getItem("token"));
+
+  const userId = user?.id ?? null;
+  useEffect(() => syncAppSession(userId), [userId]);
 
   // --- Patient login ---
   const login = async (phone, password) => {

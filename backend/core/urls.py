@@ -34,6 +34,8 @@ urlpatterns = router.urls + [
     path('notifications/', NotificationListView.as_view(), name='notifications'),
     path('notifications/read-all/', NotificationReadAllView.as_view(), name='notifications-read-all'),
     path('notifications/<int:pk>/read/', NotificationReadView.as_view(), name='notification-read'),
+    path('notifications/devices/', DeviceRegisterView.as_view(), name='device-register'),
+    path('notifications/devices/unregister/', DeviceUnregisterView.as_view(), name='device-unregister'),
 
     # Patient-specific
     path(
