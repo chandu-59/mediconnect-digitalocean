@@ -141,6 +141,7 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
 if FRONTEND_BUILD_DIR.is_dir():
     STATICFILES_DIRS = [FRONTEND_BUILD_DIR]
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

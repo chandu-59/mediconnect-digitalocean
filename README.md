@@ -41,3 +41,4 @@ Run `python manage.py migrate` in `backend` before using this feature.
 - Copy `backend/.env.example` and `frontend/.env.example` before running locally.
 - The backend requires Django 5.1 and the pinned Django REST Framework packages.
 - API authentication uses JWT access and refresh tokens. The frontend refreshes expired access tokens automatically.
+- The login pages offer **Install app**, which adds MediConnect to the phone's home screen. It requires HTTPS (or `localhost`). The app name and icons are in `frontend/public/`.

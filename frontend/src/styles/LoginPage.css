@@ -416,6 +416,34 @@ body {
   color: var(--primary-blue-dark);
 }
 
+/* ===== Install App ===== */
+.install-app {
+  margin-top: 24px;
+}
+
+.install-btn {
+  width: 100%;
+  padding: 12px 20px;
+  border: 2px solid var(--primary-blue);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--primary-blue-dark);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.install-btn:hover {
+  background: var(--gray-100);
+}
+
+.install-help {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  color: var(--gray-700);
+}
+
 /* ===== Additional Features ===== */
 .remember-me {
   display: flex;
