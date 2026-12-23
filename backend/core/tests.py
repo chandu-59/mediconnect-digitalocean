@@ -6,9 +6,12 @@ from rest_framework.test import APIClient
 from django.utils import timezone
 from datetime import time, timedelta
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from patients.models import User
-from .models import Appointment, Availability, CaseSheet, ChiefComplaint, Doctor, MediKit
+from .models import Appointment, Availability, CaseSheet, ChiefComplaint, DeviceToken, Doctor, MediKit
+from .notifications import notify
+from .push import send_to_user
 from .serializers import (
     ChiefComplaintSerializer,
     CaseSheetSerializer,
@@ -302,6 +305,47 @@ class NotificationTests(TestCase):
         self.patient.notifications.create(kind="medikit_provided", message="Again")
         self.assertEqual(self.client.post("/notifications/read-all/").status_code, 204)
         self.assertEqual(self.client.get("/notifications/").data["unread_count"], 0)
+
+    def test_device_token_moves_to_the_latest_user_and_can_be_removed_without_auth(self):
+        for user in (self.patient, self.other_patient):
+            self.client.force_authenticate(user)
+            response = self.client.post("/notifications/devices/", {"token": "phone"}, format="json")
+            self.assertEqual(response.status_code, 204)
+        self.assertEqual(DeviceToken.objects.get().user, self.other_patient)
+
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Bearer expired")
+        response = client.post("/notifications/devices/unregister/", {"token": "phone"}, format="json")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(DeviceToken.objects.exists())
+        self.assertEqual(APIClient().post("/notifications/devices/", {"token": "x"}).status_code, 401)
+
+
+@override_settings(FIREBASE_CREDENTIALS_BASE64="key")
+class PushTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(phone="200", role="patient")
+
+    def test_notify_pushes_only_after_commit(self):
+        with patch("core.push.threading.Thread") as thread:
+            with self.captureOnCommitCallbacks(execute=True):
+                notify(self.user, "medikit_provided", "Ready")
+                thread.assert_not_called()
+        user_id, data = thread.call_args.kwargs["args"]
+        self.assertEqual(user_id, self.user.pk)
+        self.assertEqual((data["message"], data["user"]), ("Ready", str(self.user.pk)))
+
+    def test_sends_to_each_phone_and_forgets_dead_tokens(self):
+        for token in ("live", "dead"):
+            DeviceToken.objects.create(user=self.user, token=token)
+        session = Mock()
+        session.post.side_effect = lambda url, json, timeout: Mock(
+            status_code=404 if json["message"]["fid"] == "dead" else 200, ok=True
+        )
+        with patch("core.push._firebase", return_value=(session, "url")):
+            send_to_user(self.user.pk, {"message": "Ready"})
+        self.assertEqual(session.post.call_count, 2)
+        self.assertEqual(list(DeviceToken.objects.values_list("token", flat=True)), ["live"])
 
 
 class CaseSheetNoteModeTests(TestCase):

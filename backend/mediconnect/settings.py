@@ -141,9 +141,13 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
 if FRONTEND_BUILD_DIR.is_dir():
     STATICFILES_DIRS = [FRONTEND_BUILD_DIR]
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Push notifications for the Android app (see core/push.py). Empty disables them.
+FIREBASE_CREDENTIALS_BASE64 = os.getenv('FIREBASE_CREDENTIALS_BASE64', '')
 
 # Caddy terminates HTTPS and forwards requests to Django over HTTP.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

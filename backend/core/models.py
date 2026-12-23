@@ -225,6 +225,17 @@ class Notification(models.Model):
         return f"{self.kind} → {self.recipient_id}: {self.message}"
 
 
+class DeviceToken(models.Model):
+    """A phone running the Android app, registered for push notifications."""
+
+    user = models.ForeignKey(
+        "patients.User", on_delete=models.CASCADE, related_name="device_tokens"
+    )
+    # The phone's Firebase installation ID.
+    token = models.CharField(max_length=512, unique=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 # -------------------------
 # Case Sheet
 # -------------------------

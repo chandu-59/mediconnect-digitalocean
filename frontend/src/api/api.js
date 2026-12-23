@@ -210,6 +210,18 @@ export const Api = {
   markAllNotificationsRead() {
     return http(`${API_BASE}/notifications/read-all/`, { method: "POST" });
   },
+  registerDevice(token) {
+    return http(`${API_BASE}/notifications/devices/`, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+  unregisterDevice(token) {
+    return http(`${API_BASE}/notifications/devices/unregister/`, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
 
   // --- Appointments ---
   listAppts() {

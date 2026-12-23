@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
+import InstallAppButton from "../components/InstallAppButton";
 import "../styles/LoginPage.css";
 
 export default function DoctorLoginPage() {
@@ -62,6 +63,7 @@ export default function DoctorLoginPage() {
           </a>
         </p>
 
+        <InstallAppButton />
 
       </div>
     </div>

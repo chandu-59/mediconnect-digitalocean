@@ -41,6 +41,10 @@ class NotificationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class DeviceTokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=512)
+
+
 class MediKitRequestSerializer(serializers.Serializer):
     doctor_id = serializers.IntegerField(min_value=1)
 
