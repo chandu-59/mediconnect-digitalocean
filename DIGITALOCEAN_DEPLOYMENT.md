@@ -80,18 +80,17 @@ Note: confirm that `blr1` is shown for both Spaces and Managed Databases in your
 
 ## 6. GitHub configuration
 
+The deployment target is chosen in the repo, not in GitHub. `deploy/target.env` sets `DEPLOY_TARGET=digitalocean` (or `aws`). The non-secret settings for each target live in `deploy/targets/digitalocean.env` and `deploy/targets/aws.env`. A push to `main` deploys only the selected target.
+
 **Environment `mediconnect`** (Settings > Environments). Restrict deployments to `main`.
 
 - Variables:
   - `DEPLOY_HOST`: Droplet IP or hostname
-  - `DEPLOY_USER`: `deploy`
-  - `DEPLOY_PATH`: `/opt/mediconnect`
-  - `PUBLIC_API_URL`: `https://api.madhavshomeo.in`
 - Secrets:
   - `DEPLOY_SSH_KEY`: private key for the `deploy` user. Use a dedicated deployment key.
   - `DEPLOY_KNOWN_HOSTS`: output of `ssh-keyscan -H <DROPLET_IP>`, which pins the host key.
 
-Remove the old AWS variables and secrets (`AWS_ROLE_ARN`, `AWS_REGION`, `ECR_REPOSITORY`, `ECS_*`).
+`DEPLOY_USER`, `DEPLOY_PATH`, and `PUBLIC_API_URL` now come from `deploy/targets/digitalocean.env`, so you don't need them as GitHub variables. The AWS settings (`AWS_REGION`, `ECR_REPOSITORY`, `ECS_*`) come from `deploy/targets/aws.env`, and the only AWS GitHub secret needed is `AWS_ROLE_ARN`. You can delete any leftover GitHub variables that these files replace.
 
 The workflow pushes the image to `ghcr.io/chandu-59/mediconnect` using `GITHUB_TOKEN`. Make the package private, or keep the GHCR read token from step 4 in place.
 
