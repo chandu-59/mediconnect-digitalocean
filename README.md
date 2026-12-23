@@ -35,6 +35,10 @@ Patients can request a kit from a doctor with whom they have a non-cancelled app
 
 Run `python manage.py migrate` in `backend` before using this feature.
 
+## Android app
+
+[`android/`](android/README.md) contains an Android app that opens the deployed MediConnect site. It includes build and install instructions.
+
 ## Notes
 - WhatsApp linking uses `https://wa.me/<digits>?text=...`.
 - For production, use Postgres, HTTPS, authentication, and stricter CORS.

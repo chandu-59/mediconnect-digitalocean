@@ -1,0 +1,43 @@
+plugins {
+    id "com.android.application"
+}
+
+// The app loads the same URL that CI deploys to.
+def deployTarget = new Properties()
+rootProject.file("../deploy/targets/digitalocean.env").withInputStream { deployTarget.load(it) }
+def appUrl = deployTarget.getProperty("PUBLIC_API_URL")
+
+android {
+    namespace "in.madhavshomeo.mediconnect"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "in.madhavshomeo.mediconnect"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "String", "APP_URL", "\"${appUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        release {
+            // Signed with this machine's debug key for direct installs.
+            // Publishing to Google Play requires a dedicated upload key.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.activity:activity:1.10.1"
+}

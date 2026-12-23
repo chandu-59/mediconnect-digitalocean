@@ -12,3 +12,4 @@ backend/voice_notes/
 backend/staticfiles/
 backend/frontend_dist/
 frontend/dist/
+android/

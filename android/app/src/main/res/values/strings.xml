@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MediConnect</string>
+    <string name="offline_message">Can\'t reach MediConnect.\nCheck your internet connection and try again.</string>
+    <string name="retry">Retry</string>
+    <string name="no_app_for_link">No app on this phone can open that link.</string>
+</resources>
