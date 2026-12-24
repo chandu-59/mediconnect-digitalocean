@@ -54,7 +54,7 @@
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: var(--white) url("./assets/logo.jpg") center / contain no-repeat;
+  background: var(--white) url("./assets/MH_logo.png") center / contain no-repeat;
 }
 
 .welcome-text {
