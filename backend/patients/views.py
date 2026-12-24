@@ -4,6 +4,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.db import IntegrityError, transaction
 from rest_framework.response import Response
 from rest_framework import status, generics
+from rest_framework.throttling import ScopedRateThrottle
 from .models import User
 from .serializers import UserSerializer, LoginSerializer, RegisterSerializer
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -46,6 +47,8 @@ class RegisterView(generics.CreateAPIView):
 class LoginView(generics.GenericAPIView):
     serializer_class = LoginSerializer
     permission_classes = [AllowAny]  # ✅ No auth required
+    throttle_scope = "login"
+    throttle_classes = [ScopedRateThrottle]
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)

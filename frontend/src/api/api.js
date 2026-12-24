@@ -1,10 +1,16 @@
-import { createLogger } from "../utils/logger";
-
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const log = createLogger("api");
 
+const AUTH_FREE_PATHS = ["/patients/login/", "/patients/register/", "/doctors/login/", "/doctors/register/"];
+
+function saveSession(res) {
+  localStorage.setItem("token", res.access);
+  localStorage.setItem("refresh", res.refresh);
+  localStorage.setItem("user", JSON.stringify(res.user));
+}
+
 async function http(url, options = {}) {
-  const token = localStorage.getItem("token") || localStorage.getItem("access");
+  const token = localStorage.getItem("token");
   const isFormData = options.body instanceof FormData;
   const method = options.method || "GET";
   const path = url.replace(API_BASE, "");
@@ -16,13 +22,7 @@ async function http(url, options = {}) {
     headers["Content-Type"] = "application/json";
   }
 
-  if (
-    token &&
-    !url.includes("/patients/login/") &&
-    !url.includes("/patients/register/") &&
-    !url.includes("/doctors/login/") &&
-    !url.includes("/doctors/register/")
-  ) {
+  if (token && !AUTH_FREE_PATHS.some((p) => url.includes(p))) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
@@ -57,7 +57,6 @@ async function http(url, options = {}) {
           if (refreshResponse.ok) {
             const refreshData = await refreshResponse.json();
             localStorage.setItem("token", refreshData.access);
-            localStorage.setItem("access", refreshData.access);
             if (refreshData.refresh) localStorage.setItem("refresh", refreshData.refresh);
             headers["Authorization"] = `Bearer ${refreshData.access}`;
             log.info(`Access token refreshed, retrying ${method} ${path}`);
@@ -104,13 +103,10 @@ export const Api = {
       method: "POST",
       body: JSON.stringify(data),
     }).then((res) => {
-      localStorage.setItem("token", res.access);
-      localStorage.setItem("access", res.access);
-      localStorage.setItem("refresh", res.refresh);
-      localStorage.setItem("user", JSON.stringify(res.user));
       if (res.user.role !== "patient") {
         throw new Error("Not a patient account");
       }
+      saveSession(res);
       return res;
     });
   },
@@ -128,23 +124,18 @@ export const Api = {
       method: "POST",
       body: JSON.stringify(data),
     }).then((res) => {
-      localStorage.setItem("token", res.access);
-      localStorage.setItem("access", res.access);
-      localStorage.setItem("refresh", res.refresh);
-      localStorage.setItem("user", JSON.stringify(res.user));
       if (res.user.role !== "doctor") {
         throw new Error("Not a doctor account");
       }
+      saveSession(res);
       return res;
     });
   },
 
   signupDoctor(data) {
-    //add role to data
-    data.role = "doctor";
     return http(`${API_BASE}/patients/register/`, {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, role: "doctor" }),
     });
   },
 

@@ -1,22 +1,34 @@
+import React, { Suspense, lazy } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import LoginPage from "./pages/Login";
-import SignUp from "./pages/SignUp";
-import Dashboard from "./pages/Dashboard";
-import DoctorsPage from "./pages/DoctorsPage";
-import Unauthorized from "./pages/Unauthorized";
 import PrivateRoute from "./components/PrivateRoute";
-import PatientsPage from "./pages/PatientsPage";
-import DoctorLoginPage from "./pages/DoctorLogin";
-import DoctorSignupPage from "./pages/DoctorSignUp";
-import PatientForm from "./components/PatientForm";
-import CaseSheetForm from "./pages/Case_sheets/CaseSheetForm";
-import PatientTimelinePage from "./pages/PatientTimelinePage";
-import Prescriptions from "./pages/Case_sheets/Prescriptions";
-import FollowUpsPage from "./pages/Case_sheets/FollowUpsPage";
-import ComplaintPage from "./pages/Case_sheets/ComplaintPage";
-import DoctorAvailabilityPage from "./pages/DoctorAvailabilityPage";
-import MediKitPage from "./pages/MediKitPage";
+
+// Every page except login is split into its own chunk so the first screen loads fast.
+const SignUp = lazy(() => import("./pages/SignUp"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const DoctorsPage = lazy(() => import("./pages/DoctorsPage"));
+const Unauthorized = lazy(() => import("./pages/Unauthorized"));
+const PatientsPage = lazy(() => import("./pages/PatientsPage"));
+const DoctorLoginPage = lazy(() => import("./pages/DoctorLogin"));
+const DoctorSignupPage = lazy(() => import("./pages/DoctorSignUp"));
+const PatientForm = lazy(() => import("./components/PatientForm"));
+const CaseSheetForm = lazy(() => import("./pages/Case_sheets/CaseSheetForm"));
+const PatientTimelinePage = lazy(() => import("./pages/PatientTimelinePage"));
+const Prescriptions = lazy(() => import("./pages/Case_sheets/Prescriptions"));
+const FollowUpsPage = lazy(() => import("./pages/Case_sheets/FollowUpsPage"));
+const ComplaintPage = lazy(() => import("./pages/Case_sheets/ComplaintPage"));
+const DoctorAvailabilityPage = lazy(() => import("./pages/DoctorAvailabilityPage"));
+const MediKitPage = lazy(() => import("./pages/MediKitPage"));
+
+function RouteFallback() {
+  return (
+    <div className="route-loading" role="status" aria-live="polite">
+      Loading…
+    </div>
+  );
+}
+
 // ✅ Redirect doctors/patients to the right start page after login
 function RoleBasedRedirect() {
   const { user } = useAuth();
@@ -41,6 +53,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Router>
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<LoginPage />} />
           <Route path="/signup" element={<SignUp />} />
@@ -151,6 +164,7 @@ export default function App() {
 
           <Route path="/unauthorized" element={<Unauthorized />} />
         </Routes>
+        </Suspense>
       </Router>
     </AuthProvider>
   );

@@ -604,6 +604,19 @@ class FollowUpViewSet(AuditLogMixin, viewsets.ModelViewSet):
 # Patient Timeline (Read-Only)
 # =========================
 
+def timeline_prefetch():
+    """Loads case sheets (newest first), complaints and prescriptions in a fixed number of queries."""
+    return Prefetch(
+        "case_sheets",
+        queryset=CaseSheet.objects.order_by("-visit_date").prefetch_related(
+            Prefetch(
+                "complaints",
+                queryset=ChiefComplaint.objects.prefetch_related("prescriptions")
+            )
+        )
+    )
+
+
 class PatientTimelineViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Patient → CaseSheets → Complaints → Prescriptions
@@ -622,17 +635,7 @@ class PatientTimelineViewSet(viewsets.ReadOnlyModelViewSet):
         return Patient.objects.filter(
             role="patient",
             id=patient_id
-        ).prefetch_related(
-            Prefetch(
-                "case_sheets",
-                queryset=CaseSheet.objects.order_by("-visit_date").prefetch_related(
-                    Prefetch(
-                        "complaints",
-                        queryset=ChiefComplaint.objects.prefetch_related("prescriptions")
-                    )
-                )
-            )
-        )
+        ).prefetch_related(timeline_prefetch())
 
     def retrieve(self, request, *args, **kwargs):
         response = super().retrieve(request, *args, **kwargs)
@@ -647,9 +650,7 @@ class AllPatientsTimelineViewSet(viewsets.ReadOnlyModelViewSet):
     """
     serializer_class = PatientTimelineSerializer
     permission_classes = [IsAuthenticated, IsDoctor]
-    queryset = Patient.objects.filter(role = "patient" ).prefetch_related(
-    'case_sheets'
-)
+    queryset = Patient.objects.filter(role="patient").prefetch_related(timeline_prefetch())
 
     def list(self, request, *args, **kwargs):
         logger.info("All patients timeline viewed user_id=%s", request.user.id)

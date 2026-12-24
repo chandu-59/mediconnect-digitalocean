@@ -407,5 +407,5 @@ class PatientTimelineSerializer(serializers.ModelSerializer):
         ]
 
     def get_cases(self, obj):
-        qs = obj.case_sheets.all().order_by("-visit_date")
-        return CaseSheetTimelineSerializer(qs, many=True).data
+        # Relies on the view's prefetch, which is already ordered by -visit_date.
+        return CaseSheetTimelineSerializer(obj.case_sheets.all(), many=True).data

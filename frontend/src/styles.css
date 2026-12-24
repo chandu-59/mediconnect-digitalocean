@@ -826,3 +826,12 @@ a:hover {
     border: 1px solid var(--gray-300);
   }
 }
+
+.route-loading {
+  min-height: 40vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gray-600, #666);
+  font-size: 0.95rem;
+}

@@ -77,6 +77,101 @@ const statusClass = (status) => {
   return map[status?.toLowerCase()] || "badge";
 };
 
+const formatScheduledLabel = (dateString) => {
+  if (!dateString) return "";
+
+  const scheduled = new Date(dateString);
+  const now = new Date();
+
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTomorrow = new Date(startOfToday);
+  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+
+  const startOfDayAfterTomorrow = new Date(startOfTomorrow);
+  startOfDayAfterTomorrow.setDate(startOfDayAfterTomorrow.getDate() + 1);
+
+  const time = scheduled.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  if (scheduled >= startOfToday && scheduled < startOfTomorrow) {
+    return `Today, ${time}`;
+  }
+
+  if (scheduled >= startOfTomorrow && scheduled < startOfDayAfterTomorrow) {
+    return `Tomorrow, ${time}`;
+  }
+
+  return scheduled.toLocaleDateString([], {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+/* ==============================
+   WhatsApp Contact Logic
+============================== */
+
+const normalizePhoneCandidate = (candidate) => {
+  if (!candidate) return null;
+
+  const s = String(candidate).trim();
+  const lower = s.toLowerCase();
+
+  if (lower.startsWith("https://wa.me/") || lower.startsWith("https://api.whatsapp.com/")) {
+    return s;
+  }
+
+  const digitsOnly = s.replace(/[^\d]/g, "");
+  if (digitsOnly.length < 7) return null;
+
+  return digitsOnly;
+};
+
+const extractPhone = (phoneField) => {
+  if (!phoneField) return null;
+
+  if (Array.isArray(phoneField)) {
+    for (const cand of phoneField) {
+      const n = normalizePhoneCandidate(cand);
+      if (n) return n;
+    }
+    return null;
+  }
+
+  if (typeof phoneField === "object") {
+    const keys = ["whatsapp", "mobile", "phone", "contact", "phone_number", "number"];
+    for (const k of keys) {
+      if (phoneField[k]) {
+        const n = normalizePhoneCandidate(phoneField[k]);
+        if (n) return n;
+      }
+    }
+    return null;
+  }
+
+  return normalizePhoneCandidate(phoneField);
+};
+
+const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at }) => {
+  const phoneDigitsOrUrl = extractPhone(phone);
+  if (!phoneDigitsOrUrl) return null;
+
+  if (
+    phoneDigitsOrUrl.startsWith("https://wa.me/") ||
+    phoneDigitsOrUrl.startsWith("https://api.whatsapp.com/")
+  ) {
+    return phoneDigitsOrUrl;
+  }
+
+  const name = doctor_name || doctor?.first_name || doctor?.name || "Doctor";
+  const when = scheduled_at ? ` on ${formatDateTime(scheduled_at)}` : "";
+  const message = `Hello ${name}, I am contacting regarding my appointment${when}.`;
+
+  return `https://wa.me/${phoneDigitsOrUrl}?text=${encodeURIComponent(message)}`;
+};
+
 /* ==============================
    Main Component
 ============================== */
@@ -105,42 +200,6 @@ export default function Dashboard() {
   /* ==============================
      Data Fetching
   ============================== */
-
-  const formatScheduledLabel = (dateString) => {
-  if (!dateString) return "";
-
-  const scheduled = new Date(dateString);
-  const now = new Date();
-
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
-  const startOfDayAfterTomorrow = new Date(startOfTomorrow);
-  startOfDayAfterTomorrow.setDate(startOfDayAfterTomorrow.getDate() + 1);
-
-  const time = scheduled.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  if (scheduled >= startOfToday && scheduled < startOfTomorrow) {
-    return `Today, ${time}`;
-  }
-
-  if (scheduled >= startOfTomorrow && scheduled < startOfDayAfterTomorrow) {
-    return `Tomorrow, ${time}`;
-  }
-
-  return scheduled.toLocaleDateString([], {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
-
 
   const calculateStats = useCallback((list) => {
     const today = new Date().toDateString();
@@ -269,70 +328,7 @@ export default function Dashboard() {
     [appts, refresh]
   );
 
-  /* ==============================
-   WhatsApp Contact Logic
-============================== */
-
-const normalizePhoneCandidate = (candidate) => {
-  if (!candidate) return null;
-
-  const s = String(candidate).trim();
-  const lower = s.toLowerCase();
-
-  if (lower.startsWith("https://wa.me/") || lower.startsWith("https://api.whatsapp.com/")) {
-    return s;
-  }
-
-  const digitsOnly = s.replace(/[^\d]/g, "");
-  if (digitsOnly.length < 7) return null;
-
-  return digitsOnly;
-};
-
-const extractPhone = (phoneField) => {
-  if (!phoneField) return null;
-
-  if (Array.isArray(phoneField)) {
-    for (const cand of phoneField) {
-      const n = normalizePhoneCandidate(cand);
-      if (n) return n;
-    }
-    return null;
-  }
-
-  if (typeof phoneField === "object") {
-    const keys = ["whatsapp", "mobile", "phone", "contact", "phone_number", "number"];
-    for (const k of keys) {
-      if (phoneField[k]) {
-        const n = normalizePhoneCandidate(phoneField[k]);
-        if (n) return n;
-      }
-    }
-    return null;
-  }
-
-  return normalizePhoneCandidate(phoneField);
-};
-
-const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at }) => {
-  const phoneDigitsOrUrl = extractPhone(phone);
-  if (!phoneDigitsOrUrl) return null;
-
-  if (
-    phoneDigitsOrUrl.startsWith("https://wa.me/") ||
-    phoneDigitsOrUrl.startsWith("https://api.whatsapp.com/")
-  ) {
-    return phoneDigitsOrUrl;
-  }
-
-  const name = doctor_name || doctor?.first_name || doctor?.name || "Doctor";
-  const when = scheduled_at ? ` on ${formatDateTime(scheduled_at)}` : "";
-  const message = `Hello ${name}, I am contacting regarding my appointment${when}.`;
-
-  return `https://wa.me/${phoneDigitsOrUrl}?text=${encodeURIComponent(message)}`;
-};
-
-const handleContact = useCallback(
+  const handleContact = useCallback(
   async (appt) => {
     try {
       let doctor = null;
