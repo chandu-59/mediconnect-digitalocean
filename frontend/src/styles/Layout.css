@@ -9,7 +9,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-dark) 100%);
   color: var(--white);
   box-shadow: 0 6px 20px rgba(30, 64, 175, 0.25);
@@ -51,10 +51,10 @@
 
 .brand-logo {
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  background: var(--white) url("./assets/MH_logo.png") center / contain no-repeat;
+  width: 80px;
+  height: 80px;
+  border-radius: 12px;
+  background: url("./assets/MH_logo.png") center / contain no-repeat;
 }
 
 .welcome-text {
@@ -283,7 +283,7 @@
 ================================ */
 @media (min-width: 640px) and (max-width: 1023px) {
   .header-bar {
-    padding: 10px 24px;
+    padding: 8px 24px;
   }
 
   .page-content {
@@ -298,7 +298,7 @@
   .header-bar {
     flex-wrap: nowrap;
     gap: 16px;
-    padding: 12px 32px;
+    padding: 8px 32px;
   }
 
   .brand {
