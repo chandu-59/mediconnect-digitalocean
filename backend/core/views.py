@@ -1,5 +1,6 @@
 import logging
 
+from django.http import HttpResponse
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Prefetch
@@ -10,7 +11,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.views import APIView
 
 from patients.models import User as Patient
@@ -20,6 +21,7 @@ from .models import (
     Availability,
     DayAvailabilityOverride,
     Appointment,
+    AppointmentAttachment,
     CaseSheet,
     ChiefComplaint,
     Prescription,
@@ -327,6 +329,29 @@ class DayAvailabilityOverrideViewSet(AuditLogMixin, viewsets.ModelViewSet):
 # Appointment
 # =========================
 
+def validate_reports(uploads):
+    if len(uploads) > 3:
+        raise ValidationError({"attachments": ["Choose up to 3 files."]})
+    reports = []
+    for upload in uploads:
+        if upload.size > 5 * 1024 * 1024:
+            raise ValidationError({"attachments": ["Each file must be 5 MB or smaller."]})
+        data = upload.read()
+        suffix = upload.name.rsplit(".", 1)[-1].lower()
+        if suffix == "pdf" and data.startswith(b"%PDF-") and b"%%EOF" in data[-1024:]:
+            mime = "application/pdf"
+        elif suffix == "png" and data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"IEND\xae\x42\x60\x82"):
+            mime = "image/png"
+        elif suffix in ("jpg", "jpeg") and data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"):
+            mime = "image/jpeg"
+        else:
+            raise ValidationError({"attachments": ["Choose a PDF, PNG or JPEG file."]})
+        reports.append(AppointmentAttachment(
+            name=upload.name, size=len(data), content_type=mime, content=data
+        ))
+    return reports
+
+
 class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
     serializer_class = AppointmentSerializer
     permission_classes = [IsAuthenticated]
@@ -341,6 +366,8 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         qs = Appointment.objects.select_related(
             "doctor",
             "patient"
+        ).prefetch_related(
+            Prefetch("attachments", queryset=AppointmentAttachment.objects.defer("content").order_by("id"))
         ).order_by("-scheduled_at")
 
         user = self.request.user
@@ -348,6 +375,8 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
             qs = qs.filter(doctor_id=user.doctor_id)
         elif getattr(user, "role", None) == "patient":
             qs = qs.filter(patient=user)
+        else:
+            return qs.none()
 
         doctor_id = self.request.query_params.get("doctor_id")
         patient_id = self.request.query_params.get("patient_id")
@@ -360,10 +389,30 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
 
         return qs
 
+    @action(detail=True, methods=["get"], url_path=r"attachments/(?P<attachment_id>[0-9]+)")
+    def attachment(self, request, attachment_id, pk=None):
+        appointment = self.get_object()
+        report = get_object_or_404(AppointmentAttachment, appointment=appointment, pk=attachment_id)
+        response = HttpResponse(bytes(report.content), content_type=report.content_type)
+        response["Cache-Control"] = "private, no-store"
+        response["Content-Disposition"] = "attachment"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @transaction.atomic
     def perform_create(self, serializer):
         user = self.request.user
+        uploads = self.request.FILES.getlist("attachments")
+        if "attachments" in self.request.data and not uploads:
+            raise ValidationError({"attachments": ["Choose files using the attachment picker."]})
+        if uploads and user.role != "patient":
+            raise PermissionDenied("Only the booking patient can attach files.")
         if getattr(user, "role", None) == "patient":
+            reports = validate_reports(uploads)
             appointment = serializer.save(patient=user)
+            for report in reports:
+                report.appointment = appointment
+                report.save()
             notify_doctor(
                 appointment.doctor_id, "appointment_booked",
                 f"{display_name(user)} booked an appointment for {describe_time(appointment.scheduled_at)}.",
@@ -377,6 +426,8 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         serializer.save()
 
     def perform_update(self, serializer):
+        if self.request.FILES:
+            raise ValidationError({"attachments": ["Attach files when booking an appointment."]})
         old_status = serializer.instance.status
         appointment = serializer.save()
         if appointment.status != old_status and appointment.patient_id:

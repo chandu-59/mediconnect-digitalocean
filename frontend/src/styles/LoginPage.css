@@ -197,3 +197,8 @@
     display: none;
   }
 }
+.ios-install { display: grid; gap: 10px; }
+.ios-install .install-btn { text-align: center; min-height: 48px; }
+.ios-install .install-help { margin: 0; line-height: 1.55; }
+.ios-install ol { padding-left: 1.25rem; }
+.ios-install li, .ios-install p { margin-top: 6px; }

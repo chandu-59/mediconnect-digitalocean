@@ -6,6 +6,7 @@ COPY frontend/package*.json ./
 RUN npm ci
 
 COPY frontend/ ./
+ARG VITE_IOS_DOWNLOAD_URL
 ARG VITE_API_BASE=https://api.madhavshomeo.in
 RUN VITE_API_BASE="${VITE_API_BASE}" npm run build -- --base=/static/
 

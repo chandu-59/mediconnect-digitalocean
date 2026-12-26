@@ -226,12 +226,11 @@ class Notification(models.Model):
 
 
 class DeviceToken(models.Model):
-    """A phone running the Android app, registered for push notifications."""
+    """An Android installation ID or an ios: prefixed FCM registration token."""
 
     user = models.ForeignKey(
         "patients.User", on_delete=models.CASCADE, related_name="device_tokens"
     )
-    # The phone's Firebase installation ID.
     token = models.CharField(max_length=512, unique=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -352,3 +351,12 @@ class FollowUp(models.Model):
 
     def __str__(self):
         return f"FollowUp #{self.id} – CaseSheet {self.case_sheet_id}"
+
+
+class AppointmentAttachment(models.Model):
+    """Small private reports. Bytes are fetched only on an authorized detail request."""
+    appointment = models.ForeignKey(Appointment, on_delete=models.CASCADE, related_name="attachments")
+    name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=32)
+    size = models.PositiveIntegerField()
+    content = models.BinaryField()

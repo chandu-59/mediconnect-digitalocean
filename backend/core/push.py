@@ -1,4 +1,4 @@
-"""Sends notifications to the Android app through Firebase Cloud Messaging.
+"""Sends notifications to the Android and iOS apps through Firebase Cloud Messaging.
 
 Does nothing until FIREBASE_CREDENTIALS_BASE64 holds a base64-encoded service account key.
 """
@@ -64,7 +64,19 @@ def send_to_user(user_id, data):
             return
         session, url = _firebase(settings.FIREBASE_CREDENTIALS_BASE64)
         for token in tokens:
-            message = {"fid": token, "data": data, "android": {"priority": "HIGH"}}
+            if token.startswith("ios:"):
+                # iOS can display alerts while the app is closed. Keep patient details
+                # and account identifiers out of the entire APNs payload.
+                message = {
+                    "token": token[4:],
+                    "notification": {"title": "MediConnect", "body": "Open the app to see your update."},
+                    "apns": {
+                        "headers": {"apns-push-type": "alert", "apns-priority": "10"},
+                        "payload": {"aps": {"sound": "default"}},
+                    },
+                }
+            else:
+                message = {"fid": token, "data": data, "android": {"priority": "HIGH"}}
             response = session.post(url, json={"message": message}, timeout=TIMEOUT_SECONDS)
             if response.status_code == 404:
                 # The app was uninstalled or Firebase replaced its ID.

@@ -1,16 +1,19 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 export default function ModalCard({ title, children, onClose }) {
+  const dialog = useRef(null);
   useEffect(() => {
     function handleKeyDown(event) {
-      if (event.key === "Escape") onClose();
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (event.key === "Escape" && dialogs[dialogs.length - 1] === dialog.current) onClose();
     }
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       role="presentation"
       style={{
@@ -22,9 +25,10 @@ export default function ModalCard({ title, children, onClose }) {
         justifyContent: "center",
         zIndex: 1000
       }}
-      onClick={onClose}
+      onClick={(event) => { event.stopPropagation(); onClose(); }}
     >
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -47,7 +51,7 @@ export default function ModalCard({ title, children, onClose }) {
             marginBottom: 12
           }}
         >
-          <strong>{title}</strong>
+          <strong style={{ overflowWrap: "anywhere" }}>{title}</strong>
           <button className="btn btn-xs" onClick={onClose} aria-label="Close dialog">
             ×
           </button>
@@ -55,6 +59,6 @@ export default function ModalCard({ title, children, onClose }) {
 
         {children}
       </div>
-    </div>
+    </div>, document.body
   );
 }

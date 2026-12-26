@@ -865,3 +865,10 @@ a:hover {
   .list-pages div { display: none; }
   .list-pages > span { width: 100%; text-align: center; }
 }
+
+/* Avoid automatic focus zoom on small fields in mobile WebKit. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type=checkbox]):not([type=radio]), textarea, select {
+    font-size: max(16px, 1rem) !important;
+  }
+}

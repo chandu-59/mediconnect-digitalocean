@@ -10,12 +10,12 @@ const INITIAL_FORM = {
   last_name: '',
   dob: '',
   phone: '',
-  email: '',
-  notes: ''
+  email: ''
 }
 
 export default function PatientForm({ onCreated }) {
   const [form, setForm] = useState(INITIAL_FORM)
+  const [saved, setSaved] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -32,7 +32,8 @@ export default function PatientForm({ onCreated }) {
       return 'Invalid email address'
     }
 
-    if (form.phone && !/^[0-9+\-\s]{7,15}$/.test(form.phone)) {
+    if (!form.phone.trim()) return "Phone number is required"
+    if (!/^[0-9+\-\s]{7,15}$/.test(form.phone)) {
       return 'Invalid phone number'
     }
 
@@ -48,6 +49,7 @@ export default function PatientForm({ onCreated }) {
 
   async function onSubmit(e) {
     e.preventDefault()
+    setSaved(null)
     setError(null)
 
     const validationError = validate()
@@ -58,13 +60,19 @@ export default function PatientForm({ onCreated }) {
 
     try {
       setLoading(true)
-      const created = await Api.createPatient(form)
+      const created = await Api.createPatient({
+        name: [form.first_name.trim(), form.last_name.trim()].join(" "),
+        date_of_birth: form.dob || null,
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+      })
+      setSaved(created)
       onCreated?.(created)
       setForm(INITIAL_FORM)
     } catch (err) {
       log.error("Failed to save patient", err)
       setError(
-        err?.response?.data?.message ||
+        err?.data?.phone?.[0] || err?.data?.email?.[0] || err?.message ||
         'Failed to create patient. Please try again.'
       )
     } finally {
@@ -83,6 +91,7 @@ export default function PatientForm({ onCreated }) {
     >
       <h2 style={{ marginBottom: 4 }}>New Patient</h2>
 
+      {saved && <p role="status">Saved {saved.name} (ID {saved.id}).</p>}
       {error && (
         <div
           role="alert"
@@ -139,12 +148,13 @@ export default function PatientForm({ onCreated }) {
 
       <div>
         <label className="label" htmlFor="phone">
-          Phone
+          Phone *
         </label>
         <input
           id="phone"
           className="input"
           name="phone"
+          required
           value={form.phone}
           onChange={onChange}
           inputMode="tel"
@@ -167,19 +177,7 @@ export default function PatientForm({ onCreated }) {
         />
       </div>
 
-      <div>
-        <label className="label" htmlFor="notes">
-          Notes
-        </label>
-        <textarea
-          id="notes"
-          className="input"
-          name="notes"
-          value={form.notes}
-          onChange={onChange}
-          rows={3}
-        />
-      </div>
+      <small>Save clinical notes in a case sheet after creating the patient.</small>
 
       <button
         className="btn btn-primary"

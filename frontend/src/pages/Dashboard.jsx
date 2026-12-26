@@ -1,3 +1,4 @@
+import AppointmentAttachments from "../components/AppointmentAttachments";
 import Pagination from "../components/Pagination";
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { Api } from "../api/api";
@@ -328,38 +329,6 @@ export default function Dashboard() {
     [appts, refresh]
   );
 
-  const handleContact = useCallback(
-  async (appt) => {
-    try {
-      let doctor = null;
-
-      if (appt.doctor && typeof appt.doctor === "object") {
-        doctor = appt.doctor;
-      } else if (appt.doctor) {
-        doctor = await Api.listDoctorbyId(appt.doctor);
-      }
-
-      const url = buildWhatsappUrl({
-        phone: doctor?.phone ?? doctor?.mobile ?? appt.phone ?? appt.contact,
-        doctor,
-        doctor_name: appt.doctor_name ?? doctor?.first_name,
-        scheduled_at: appt.scheduled_at,
-      });
-
-      if (!url) {
-        alert("No WhatsApp number available.");
-        return;
-      }
-
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch (e) {
-      log.error("Failed to open WhatsApp reminder", e);
-      alert("Could not open WhatsApp.");
-    }
-  },
-  []
-);
-
 /* ==============================
    Appointment Action Handlers
 ============================== */
@@ -541,18 +510,21 @@ const handleApprove = useCallback(
                             <span className={statusClass(a.status)}>{a.status}</span>
                           </td>
                           <td data-label="Contact">
-                            <button
+                            <a
                               className="icon-btn whatsapp-btn"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleContact(a);
-                              }}
+                              href={buildWhatsappUrl({
+                                phone: a.doctor_phone,
+                                doctor_name: a.doctor_name,
+                                scheduled_at: a.scheduled_at,
+                              }) || undefined}
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
+                              target="_blank"
+                              rel="noopener noreferrer"
                               aria-label={`Contact ${a.doctor_name} on WhatsApp`}
-                              title={`Contact ${a.doctor_name} on WhatsApp`}
-                              disabled={!!saving[a.id]}
                             >
                               <WhatsappIcon size={24} variant="filled" />
-                            </button>
+                            </a>
                           </td>
                           <td data-label="Details">
                             <button
@@ -615,6 +587,7 @@ const handleApprove = useCallback(
                           <tr key={a.id}>
                             <td data-label="Patient">
                               <strong>{a.patient_name}</strong>
+                              <AppointmentAttachments appointment={a} />
                             </td>
 
                             <td data-label="Scheduled">
@@ -742,6 +715,7 @@ const handleApprove = useCallback(
             <AppointmentDetail label="Reason" value={selectedAppointment.reason || "Not provided"} />
             <AppointmentDetail label="Created at" value={formatDateTime(selectedAppointment.created_at)} />
           </dl>
+          <AppointmentAttachments appointment={selectedAppointment} />
         </ModalCard>
       )}
     </Layout>

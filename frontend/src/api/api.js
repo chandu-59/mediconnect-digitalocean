@@ -11,7 +11,7 @@ function saveSession(res) {
   localStorage.setItem("user", JSON.stringify(res.user));
 }
 
-async function http(url, options = {}) {
+async function http(url, options = {}, asBlob = false) {
   const token = localStorage.getItem("token");
   const isFormData = options.body instanceof FormData;
   const method = options.method || "GET";
@@ -38,6 +38,7 @@ async function http(url, options = {}) {
 
   log.debug(`${method} ${path} -> ${res.status} (${Math.round(performance.now() - startedAt)}ms)`);
 
+  if (res.ok && asBlob) return res.blob();
   let data = null;
 
   try {
@@ -63,6 +64,7 @@ async function http(url, options = {}) {
             headers["Authorization"] = `Bearer ${refreshData.access}`;
             log.info(`Access token refreshed, retrying ${method} ${path}`);
             const retry = await fetch(url, { ...options, headers });
+            if (retry.ok && asBlob) return retry.blob();
             let retryData = null;
             try {
               retryData = await retry.json();
@@ -223,8 +225,11 @@ export const Api = {
   createAppt(data) {
     return http(`${API_BASE}/appointments/`, {
       method: "POST",
-      body: JSON.stringify(data),
+      body: data instanceof FormData ? data : JSON.stringify(data),
     });
+  },
+  getAppointmentAttachment(id, fileId) {
+    return http(`${API_BASE}/appointments/${id}/attachments/${fileId}/`, { cache: "no-store" }, true);
   },
   updateAppt(id, data) {
     return http(`${API_BASE}/appointments/${id}/`, {

@@ -248,6 +248,48 @@ class NotificationTests(TestCase):
     def _messages(self, user):
         return list(user.notifications.values_list("kind", flat=True))
 
+    def _book_with_reports(self, files):
+        self.client.force_authenticate(self.patient)
+        return self.client.post("/appointments/", {
+            "doctor": self.doctor.pk, "scheduled_at": self.slot.isoformat(),
+            "attachments": files,
+        }, format="multipart")
+
+    def test_reports_are_private_and_participants_cannot_change(self):
+        data = b"%PDF-1.4\nsynthetic\n%%EOF"
+        response = self._book_with_reports([SimpleUploadedFile("test.pdf", data)])
+        self.assertEqual(response.status_code, 201, response.data)
+        report = response.data["attachments"][0]
+        self.assertEqual(set(report), {"id", "name", "content_type", "size"})
+        path = f"/appointments/{response.data['id']}/"
+        url = f"{path}attachments/{report['id']}/"
+        self.assertEqual(APIClient().get(url).status_code, 401)
+        other = Doctor.objects.create(first_name="Another", last_name="Doctor", phone="555")
+        for user in (self.other_patient, User.objects.create_user(phone="556", role="doctor", doctor=other),
+                     User.objects.create_user(phone="557", role="doctor")):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get(url).status_code, 404)
+        for user in (self.patient, self.doctor_user):
+            self.client.force_authenticate(user)
+            result = self.client.get(url)
+            self.assertEqual(result.content, data)
+            self.assertEqual(result["Content-Type"], "application/pdf")
+            self.assertIn("no-store", result["Cache-Control"])
+        for change in ({"doctor": other.id}, {"patient": self.other_patient.id}):
+            self.assertEqual(self.client.patch(path, change, format="json").status_code, 400)
+
+    def test_invalid_reports_do_not_create_appointments(self):
+        for files in (
+            [SimpleUploadedFile("bad.png", b"not an image", "image/png")],
+            [SimpleUploadedFile("large.pdf", b"x" * (5 * 1024 * 1024 + 1))],
+            [SimpleUploadedFile("report.pdf", b"%PDF-1.4\n%%EOF") for _ in range(4)],
+        ):
+            response = self._book_with_reports(files)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("attachments", response.data)
+        self.assertFalse(Appointment.objects.exists())
+        self.assertEqual(self._messages(self.doctor_user), [])
+
     def test_patient_booking_notifies_doctor_user(self):
         self.client.force_authenticate(self.patient)
         response = self.client.post(
@@ -325,6 +367,18 @@ class NotificationTests(TestCase):
 class PushTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(phone="200", role="patient")
+
+    def test_ios_push_uses_fcm_token_and_generic_alert(self):
+        DeviceToken.objects.create(user=self.user, token="ios:sample-token")
+        session = Mock()
+        session.post.return_value = Mock(status_code=200, ok=True)
+        with patch("core.push._firebase", return_value=(session, "url")):
+            send_to_user(self.user.pk, {"message": "private details", "user": "123"})
+        message = session.post.call_args.kwargs["json"]["message"]
+        self.assertEqual(message["token"], "sample-token")
+        self.assertNotIn("data", message)
+        self.assertNotIn("private details", str(message))
+        self.assertEqual(message["apns"]["headers"]["apns-push-type"], "alert")
 
     def test_notify_pushes_only_after_commit(self):
         with patch("core.push.threading.Thread") as thread:

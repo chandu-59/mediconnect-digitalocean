@@ -54,12 +54,25 @@ export default function AppointmentForm({ onCreated }){
 
     try {
       setSubmitting(true)
-      const payload = { ...form, patient: user?.id || form.patient }
+      const element = e.currentTarget
+      const files = element.elements.attachments.files
+      if (files.length > 3 || Array.from(files).some(file => file.size > 5 * 1024 * 1024)) {
+        setSubmitError('Choose up to 3 files, each 5 MB or smaller.')
+        return
+      }
+      const payload = new FormData()
+      payload.append('patient', user.id)
+      payload.append('doctor', form.doctor)
+      payload.append('scheduled_at', form.scheduled_at)
+      payload.append('reason', form.reason)
+      for (const file of files) payload.append('attachments', file)
       const created = await Api.createAppt(payload)
+      element.elements.attachments.value = ""
       onCreated?.(created)
       setForm({ patient:'', doctor:'', scheduled_at:'', reason:'' })
     } catch (err) {
       setSubmitError(
+        err?.data?.attachments?.[0] ||
         err?.data?.scheduled_at?.[0] ||
         err?.data?.non_field_errors?.[0] ||
         err?.message ||
@@ -165,21 +178,25 @@ const violatesAvailability =
       {/* attachments for prescriptions and reports */}
 
       <div>
-        <label className="label">Attachments (optional)</label>
+        <label className="label" htmlFor="reports">Attachments (optional)</label>
         <input
           className="input"
           type="file"
+          id="reports"
           name="attachments"
+          accept="image/png,image/jpeg,application/pdf"
           multiple
-          onChange={onChange}
+          aria-describedby="report-help"
+          disabled={submitting}
         />
+        <small id="report-help">Up to 3 PDF, JPEG or PNG files, 5 MB each. Shared with your doctor.</small>
       </div>
 
       <button className="btn-primary" type="submit" disabled={submitting || isPast}>
         {submitting ? "Creating..." : "Create Appointment"}
       </button>
       {submitError && (
-        <p style={{ color: 'red', fontSize: '14px', marginTop: '8px' }}>{submitError}</p>
+        <p role="alert" style={{ color: 'red', fontSize: '14px', marginTop: '8px' }}>{submitError}</p>
       )}
     </form>
   </div>

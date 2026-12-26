@@ -115,11 +115,13 @@ jobs:
 
       - name: Build and push image
         env:
+          VITE_IOS_DOWNLOAD_URL: ${{ vars.VITE_IOS_DOWNLOAD_URL }}
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           set -euo pipefail
           IMAGE_URI="$REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
           docker build --platform linux/amd64 \
+            --build-arg VITE_IOS_DOWNLOAD_URL="$VITE_IOS_DOWNLOAD_URL" \
             --build-arg VITE_API_BASE="$PUBLIC_API_URL" \
             -f backend/Dockerfile \
             -t "$IMAGE_URI" .
@@ -243,10 +245,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push image
+        env:
+          VITE_IOS_DOWNLOAD_URL: ${{ vars.VITE_IOS_DOWNLOAD_URL }}
         run: |
           set -euo pipefail
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
           docker build --platform linux/amd64 \
+            --build-arg VITE_IOS_DOWNLOAD_URL="$VITE_IOS_DOWNLOAD_URL" \
             --build-arg VITE_API_BASE="$PUBLIC_API_URL" \
             -f backend/Dockerfile \
             -t "$IMAGE" .

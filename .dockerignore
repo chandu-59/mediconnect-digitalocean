@@ -13,3 +13,5 @@ backend/staticfiles/
 backend/frontend_dist/
 frontend/dist/
 android/
+ios/
+tests/mobile/

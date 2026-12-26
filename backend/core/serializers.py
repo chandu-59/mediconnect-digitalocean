@@ -6,6 +6,7 @@ from .models import (
     Availability,
     DayAvailabilityOverride,
     Appointment,
+    AppointmentAttachment,
     CaseSheet,
     ChiefComplaint,
     Prescription,
@@ -167,7 +168,15 @@ class DoctorSerializer(serializers.ModelSerializer):
 # =========================
 # Appointment
 # =========================
+class AppointmentAttachmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AppointmentAttachment
+        fields = ["id", "name", "content_type", "size"]
+
+
 class AppointmentSerializer(serializers.ModelSerializer):
+    attachments = AppointmentAttachmentSerializer(many=True, read_only=True)
+    doctor_phone = serializers.CharField(source="doctor.phone", read_only=True)
     patient_name = serializers.CharField(
         source="patient.__str__",
         read_only=True
@@ -182,10 +191,12 @@ class AppointmentSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "appointment_code",
+            "attachments",
             "patient",
             "patient_name",
             "doctor",
             "doctor_name",
+            "doctor_phone",
             "scheduled_at",
             "reason",
             "status",
@@ -205,6 +216,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+
+        if self.instance:
+            for field in ("doctor", "patient"):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError({field: "Appointment participants cannot change."})
 
         doctor = attrs.get("doctor") or getattr(self.instance, "doctor", None)
         scheduled_at = attrs.get("scheduled_at") or getattr(self.instance, "scheduled_at", None)

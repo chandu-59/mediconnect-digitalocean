@@ -1,0 +1,8 @@
+*.xcodeproj/
+.build/
+DerivedData/
+MediConnect/Info.plist
+MediConnect/GoogleService-Info.plist
+MediConnect/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+*.ipa
+*.xcarchive

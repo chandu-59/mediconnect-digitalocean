@@ -35,6 +35,16 @@ Patients can request a kit from a doctor with whom they have a non-cancelled app
 
 Run `python manage.py migrate` in `backend` before using this feature.
 
+## iOS and iPadOS
+
+See [iOS installation, native builds and sandbox tests](ios/README.md). The login page offers Safari Home Screen instructions and can show a public TestFlight or App Store link.
+
+## Appointment attachments
+
+Review `python manage.py migrate --plan` before deploying. If `core.0018_remove_chiefcomplaint_voice_note` is pending, it deletes legacy voice files and drops their database field. Preserve those files and the database together before running that migration. The container entrypoint runs pending migrations by default. The new attachment feature requires `core.0020_appointment_attachment`. Patients may include up to three PDF, JPEG or PNG files of up to 5 MiB each when booking. Reports are stored in a separate database table and deleted with the appointment. Include their size and privacy requirements when planning database storage, backups and retention.
+
+Appointment responses contain file metadata. The authenticated download endpoint checks the booking patient or assigned doctor before returning bytes. File extension, size and signature checks do not perform malware scanning. No files selected before this feature were saved by the old form.
+
 ## Android app
 
 [`android/`](android/README.md) contains an Android app that opens the deployed MediConnect site. It includes build and install instructions.
@@ -46,4 +56,4 @@ Run `python manage.py migrate` in `backend` before using this feature.
 - The backend requires Django 5.1 and the pinned Django REST Framework packages.
 - API authentication uses JWT access and refresh tokens. The frontend refreshes expired access tokens automatically.
 - The login pages offer **Install app**, which adds MediConnect to the phone's home screen. It requires HTTPS (or `localhost`). The app name and icons are in `frontend/public/`.
-- Android browsers also get **Download Android app**, which serves `frontend/public/download/mediconnect.apk`. Only that app receives phone notifications.
+- Android browsers also get **Download Android app**, which serves `frontend/public/download/mediconnect.apk`. Native Android and configured iOS apps support phone notifications.

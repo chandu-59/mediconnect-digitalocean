@@ -6,6 +6,7 @@ export default function VoiceDictation({
   resetKey = 0
 }) {
   const [isListening, setIsListening] = useState(false);
+  const [failure, setFailure] = useState(false);
   const [supported, setSupported] = useState(true);
   const recognitionRef = useRef(null);
   const lastResetKeyRef = useRef(resetKey);
@@ -53,6 +54,7 @@ export default function VoiceDictation({
     };
 
     recognition.onerror = () => {
+      setFailure(true);
       setIsListening(false);
     };
 
@@ -82,8 +84,14 @@ export default function VoiceDictation({
   const startListening = () => {
     if (isListening) return;
     recognitionRef.current = createRecognition();
-    recognitionRef.current.start();
-    setIsListening(true);
+    if (!recognitionRef.current) return;
+    setFailure(false);
+    try {
+      recognitionRef.current.start();
+      setIsListening(true);
+    } catch {
+      setFailure(true);
+    }
   };
 
   const stopListening = () => {
@@ -93,11 +101,12 @@ export default function VoiceDictation({
   };
 
   if (!supported) {
-    return <div>Voice dictation not supported in this browser.</div>;
+    return <div>Voice dictation is unavailable here. Type your notes or use keyboard dictation.</div>;
   }
 
   return (
     <div className="voice-dictation-container">
+      {failure && <p role="alert">Dictation stopped. Check microphone permissions or type your notes.</p>}
       {isListening ? (
         <button type="button" className="btn btn-danger" onClick={stopListening}>
           ⏹ Stop Recording

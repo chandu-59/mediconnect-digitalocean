@@ -799,3 +799,16 @@
     border: 1px solid var(--gray-300);
   }
 }
+.report-list { display: grid; min-width: 0; gap: 4px; margin-top: 6px; }
+.report-list > button {
+  min-height: 44px;
+  text-align: left;
+  color: #1747ac;
+  background: #edf4ff;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
