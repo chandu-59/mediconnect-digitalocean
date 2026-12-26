@@ -1,74 +1,100 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Api } from "../api/api";
 import Layout from "../components/Layout";
-import { useAuth } from "../contexts/AuthContext";
-import { Link } from "react-router-dom";
-import { createLogger } from "../utils/logger";
+import Pagination from "../components/Pagination";
 
-const log = createLogger("PatientsPage");
+const PAGE_SIZE = 20;
 
 export default function PatientsPage() {
-  const { user } = useAuth();
   const [patients, setPatients] = useState([]);
-
-  const refresh = async () => {
-    try {
-      const data = await Api.listPatients();
-      setPatients(data);
-    } catch (err) {
-      log.error("Failed to load patients", err);
-    }
-  };
+  const [status, setStatus] = useState("loading");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    refresh();
-  }, []);
+    if (status !== "loading") return;
+    let active = true;
+    Api.listPatients().then(data => {
+      if (!active) return;
+      if (!Array.isArray(data)) throw new Error("Invalid patient list");
+      setPatients(data);
+      setStatus("ready");
+    }).catch(() => {
+      if (active) setStatus("failed");
+    });
+    return () => { active = false; };
+  }, [status]);
+
+  const matches = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return patients;
+    return patients.filter(p => [p.id, p.name, p.phone, p.email].some(
+      value => String(value ?? "").toLowerCase().includes(term)
+    ));
+  }, [patients, search]);
+
+  function changeSearch(value) {
+    setSearch(value);
+    setPage(1);
+  }
 
   return (
     <Layout>
-      <div className="grid">
-        <div className="card" style={{ gridColumn: "1 / -1" }}>
-          <h3>Patients</h3>
-
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Name</th>
-                  <th>DOB</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {patients.length > 0 ? (
-                  patients.map((p) => (
-                    <tr key={p.id}>
-                      <td data-label="ID">
-                        <Link to={`/patients/${p.id}/complaint`}>
-                          {p.id}
-                        </Link>
-                      </td>
-                      <td data-label="Name">{p.name}</td>
-                      <td data-label="DOB">{p.date_of_birth || "-"}</td>
-                      <td data-label="Phone">{p.phone || "-"}</td>
-                      <td data-label="Email">{p.email || "-"}</td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="5" className="data-table-empty">
-                      No patients found
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+      <section className="card patient-directory">
+        <div className="directory-heading">
+          <h1>Patients</h1>
+          <Link className="btn btn-primary" to="/patients/new">+ New patient</Link>
         </div>
-      </div>
+        {status === "loading" && <p role="status">Loading patients...</p>}
+        {status === "failed" && (
+          <div role="alert">
+            Could not load patients.{" "}
+            <button className="btn btn-primary" onClick={() => setStatus("loading")}>Retry</button>
+          </div>
+        )}
+        {status === "ready" && (
+          <>
+            <label htmlFor="patient-search">Search by name, phone, email or ID</label>
+            <input className="input" id="patient-search" type="search" value={search}
+              onChange={event => changeSearch(event.target.value)} />
+            <p role="status">
+              {patients.length === 0 ? "No patients yet." : matches.length === 0 ?
+                "No matching patients." : matches.length + (matches.length === 1 ? " patient" : " patients")}
+            </p>
+            {matches.length === 0 && search && (
+              <button className="btn btn-primary" onClick={() => changeSearch("")}>Clear search</button>
+            )}
+            {matches.length > 0 && (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>ID</th><th>Name</th><th>Date of birth</th><th>Phone</th><th>Email</th></tr>
+                  </thead>
+                  <tbody>
+                    {matches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(p => (
+                      <tr key={p.id}>
+                        <td data-label="ID">{p.id}</td>
+                        <td data-label="Name">
+                          <Link to={`/patients/${p.id}/complaint`}>{p.name || "Patient #" + p.id}</Link>
+                        </td>
+                        <td data-label="Date of birth">{p.date_of_birth || "-"}</td>
+                        <td data-label="Phone">{p.phone || "-"}</td>
+                        <td data-label="Email">{p.email || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <Pagination page={page} pages={Math.ceil(matches.length / PAGE_SIZE)}
+              count={matches.length} label="Patients" onChange={next => {
+                setPage(next);
+                window.scrollTo(0, 0);
+              }} />
+          </>
+        )}
+      </section>
     </Layout>
   );
 }

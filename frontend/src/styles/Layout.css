@@ -1,3 +1,10 @@
+.dashboard-grid {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: #f3f7fc;
+}
+
 /* ================================
    HEADER BAR
    Mobile first: brand + bell + menu button on one row,
@@ -16,19 +23,6 @@
   position: sticky;
   top: 0;
   z-index: 100;
-}
-
-/* Shimmer line */
-.header-bar::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--accent-green), var(--primary-blue-light), var(--accent-green));
-  background-size: 200% 100%;
-  animation: shimmer 3s linear infinite;
 }
 
 /* ================================
@@ -51,8 +45,8 @@
 
 .brand-logo {
   flex: none;
-  width: 80px;
-  height: 80px;
+  width: 52px;
+  height: 52px;
   border-radius: 12px;
   background: url("./assets/MH_logo.png") center / contain no-repeat;
 }
@@ -127,6 +121,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 8px 0 6px;
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-top: 1px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -314,7 +311,7 @@
   }
 
   /* nav and logout become direct flex items of the header row */
-  .header-menu {
+  .header-menu, .header-menu.open {
     display: contents;
   }
 
@@ -358,7 +355,9 @@
   .nav-dropdown-menu {
     position: absolute;
     top: calc(100% + 8px);
-    left: 0;
+    right: 0;
+    max-height: calc(100dvh - 90px);
+    overflow-y: auto;
     min-width: 240px;
     margin-top: 0;
     display: block;
@@ -372,18 +371,7 @@
     z-index: 1000;
   }
 
-  /* invisible bridge so the menu stays open while moving the pointer onto it */
-  .nav-dropdown::after {
-    content: "";
-    position: absolute;
-    top: 100%;
-    left: 0;
-    width: 100%;
-    height: 10px;
-  }
-
-  .nav-dropdown.open .nav-dropdown-menu,
-  .nav-dropdown:hover .nav-dropdown-menu {
+  .nav-dropdown.open .nav-dropdown-menu {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -395,14 +383,23 @@
   }
 }
 
-/* ================================
-   ANIMATIONS
-================================ */
-@keyframes shimmer {
-  0% {
-    background-position: 0% 50%;
-  }
-  100% {
-    background-position: 200% 50%;
-  }
+.nav-dropdown-menu a.active {
+  background: #e6efff;
+  color: #1747ac;
+  font-weight: 700;
 }
+
+.directory-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.directory-heading h1 { font-size: 1.5rem; }
+.patient-directory label { font-size: .92rem; font-weight: 600; }
+.patient-directory .input { display: block; max-width: 32rem; margin-top: 6px; }
+.patient-directory p { margin: 12px 0; color: #475569; }
+.patient-directory td a { color: #1747ac; font-weight: 600; }

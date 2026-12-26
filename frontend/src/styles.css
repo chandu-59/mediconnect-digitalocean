@@ -2,6 +2,8 @@
 
 /* ===== CSS Variables ===== */
 :root {
+  --wa-green: #25D366;
+  --danger-red-dark: #dc2626;
   /* Brand Colors */
   --primary-blue: #2563eb;
   --primary-blue-dark: #1e40af;
@@ -834,4 +836,32 @@ a:hover {
   justify-content: center;
   color: var(--gray-600, #666);
   font-size: 0.95rem;
+}
+.list-pages, .list-pages div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.list-pages { margin: 18px 0; font-size: .92rem; color: #475569; }
+.list-pages button {
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: #1747ac;
+  background: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.list-pages button:hover { background: #edf4ff; }
+.list-pages button[aria-current] { color: white; background: #2055c9; }
+.list-pages button:disabled { color: #64748b; background: #f1f5f9; cursor: default; }
+@media (max-width: 640px) {
+  .list-pages div { display: none; }
+  .list-pages > span { width: 100%; text-align: center; }
 }

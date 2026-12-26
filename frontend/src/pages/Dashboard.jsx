@@ -1,3 +1,4 @@
+import Pagination from "../components/Pagination";
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { Api } from "../api/api";
 import AppointmentForm from "../components/AppointmentForm";
@@ -187,7 +188,7 @@ export default function Dashboard() {
   const [rowError, setRowError] = useState({});
   const [showMediKit, setShowMediKit] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [stats, setStats] = useState({
     total: 0,
@@ -240,10 +241,7 @@ export default function Dashboard() {
           ? raw.filter((a) => a.patient === user.id)
           : raw.filter((a) => a.doctor === user.doctor_id);
 
-        
-
-
-      const sorted = [...filtered].sort(
+      const sorted = filtered.sort(
         (a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)
       );
       
@@ -282,6 +280,7 @@ export default function Dashboard() {
     [filteredAppointments.length, itemsPerPage]
   );
 
+  const currentPage = Math.min(requestedPage, totalPages || 1);
   const paginatedAppointments = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return filteredAppointments.slice(start, start + itemsPerPage);
@@ -293,7 +292,7 @@ export default function Dashboard() {
 
   const handlePageChange = useCallback((p) => {
     setCurrentPage(p);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, []);
 
   const closeAppointmentDetails = useCallback(() => {
@@ -317,6 +316,7 @@ export default function Dashboard() {
 
       try {
         setSaving((s) => ({ ...s, [id]: true }));
+        setRowError((r) => ({ ...r, [id]: null }));
         await Api.updateAppt(id, { ...appt, ...updates });
         refresh();
       } catch (e) {
@@ -421,7 +421,7 @@ const handleApprove = useCallback(
         {/* Right: Appointments */}
         <div className="appointments-container">
           {/* Statistics Cards (Doctor only) */}
-          {user?.role === "doctor" && !loading && (
+          {user?.role === "doctor" && !loading && !error && (
             <div className="stats-grid">
               <div className="stat-card">
                 <h4>Today</h4>
@@ -497,11 +497,11 @@ const handleApprove = useCallback(
               )}
             </div>
 
-            {loading && <div className="loading-text">Loading appointments...</div>}
+            {loading && <div className="loading-text" role="status">Loading appointments...</div>}
 
             {error && (
-              <div className="error-text">
-                ⚠️ {error}
+              <div className="error-text" role="alert">
+                {error} <button className="btn btn-primary" onClick={refresh}>Retry</button>
               </div>
             )}
 
@@ -581,116 +581,12 @@ const handleApprove = useCallback(
             {!loading && !error && user?.role === "doctor" && (
               <>
 
-              {/* Top pagination View */}
-
-              {totalPages > 1 && (
-                  <div
-                    className="pagination-container"
+                <Pagination page={currentPage} pages={totalPages} count={filteredAppointments.length}
+                  onChange={handlePageChange} label="Appointments - top" />
+                {searchTerm.trim() && (
+                  <div role="status"
                     style={{
-                      display: "flex",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      gap: "8px",
-                      marginTop: "24px",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <button
-                      onClick={() => handlePageChange(currentPage - 1)}
-                      disabled={currentPage === 1}
-                      className="pagination-btn"
-                      style={{
-                        padding: "8px 12px",
-                        border: "2px solid var(--gray-300)",
-                        borderRadius: "8px",
-                        background: currentPage === 1 ? "var(--gray-100)" : "var(--white)",
-                        color: currentPage === 1 ? "var(--gray-400)" : "var(--gray-700)",
-                        cursor: currentPage === 1 ? "not-allowed" : "pointer",
-                        fontWeight: "500",
-                        transition: "all 0.2s ease",
-                      }}
-                    >
-                      ← Previous
-                    </button>
-
-                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
-                        const showPage = page === 1 || page === totalPages || (page >= currentPage - 1 && page <= currentPage + 1);
-
-                        if (!showPage && page === 2) {
-                          return (
-                            <span key={page} style={{ padding: "8px 4px", color: "var(--gray-400)" }}>
-                              ...
-                            </span>
-                          );
-                        }
-
-                        if (!showPage && page === totalPages - 1) {
-                          return (
-                            <span key={page} style={{ padding: "8px 4px", color: "var(--gray-400)" }}>
-                              ...
-                            </span>
-                          );
-                        }
-
-                        if (!showPage) return null;
-
-                        return (
-                          <button
-                            key={page}
-                            onClick={() => handlePageChange(page)}
-                            className="pagination-btn"
-                            style={{
-                              padding: "8px 14px",
-                              border: "2px solid var(--gray-300)",
-                              borderRadius: "8px",
-                              background: currentPage === page ? "var(--primary-blue)" : "var(--white)",
-                              color: currentPage === page ? "var(--white)" : "var(--gray-700)",
-                              cursor: "pointer",
-                              fontWeight: currentPage === page ? "700" : "500",
-                              transition: "all 0.2s ease",
-                              minWidth: "40px",
-                            }}
-                          >
-                            {page}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <button
-                      onClick={() => handlePageChange(currentPage + 1)}
-                      disabled={currentPage === totalPages}
-                      className="pagination-btn"
-                      style={{
-                        padding: "8px 12px",
-                        border: "2px solid var(--gray-300)",
-                        borderRadius: "8px",
-                        background: currentPage === totalPages ? "var(--gray-100)" : "var(--white)",
-                        color: currentPage === totalPages ? "var(--gray-400)" : "var(--gray-700)",
-                        cursor: currentPage === totalPages ? "not-allowed" : "pointer",
-                        fontWeight: "500",
-                        transition: "all 0.2s ease",
-                      }}
-                    >
-                      Next →
-                    </button>
-
-                    <span
-                      style={{
-                        marginLeft: "12px",
-                        color: "var(--gray-600)",
-                        fontSize: "0.9rem",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Page {currentPage} of {totalPages} ({filteredAppointments.length} total)
-                    </span>
-                  </div>
-                )}
-                {searchTerm && (
-                  <div
-                    style={{
+                      overflowWrap: "anywhere",
                       padding: "12px 16px",
                       background: "rgba(37, 99, 235, 0.08)",
                       borderRadius: "8px",
@@ -699,7 +595,7 @@ const handleApprove = useCallback(
                       color: "var(--gray-700)",
                     }}
                   >
-                    Found <strong>{filteredAppointments.length}</strong> appointment(s) matching "{searchTerm}"
+                    <strong>{filteredAppointments.length}</strong> {filteredAppointments.length === 1 ? "appointment" : "appointments"} matching "{searchTerm}"
                   </div>
                 )}
 
@@ -809,7 +705,7 @@ const handleApprove = useCallback(
                       ) : (
                         <tr>
                           <td colSpan="4">
-                            <div className="empty-state">No appointments found. Check back later!</div>
+                            <div className="empty-state">{searchTerm.trim() ? "No matches. Try another name or phone number." : "No appointments yet."}</div>
                           </td>
                         </tr>
                       
@@ -818,112 +714,8 @@ const handleApprove = useCallback(
                     </tbody>
                   </table>
                 </div>
-                {/* Pagination Controls */}
-                {totalPages > 1 && (
-                  <div
-                    className="pagination-container"
-                    style={{
-                      display: "flex",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      gap: "8px",
-                      marginTop: "24px",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <button
-                      onClick={() => handlePageChange(currentPage - 1)}
-                      disabled={currentPage === 1}
-                      className="pagination-btn"
-                      style={{
-                        padding: "8px 12px",
-                        border: "2px solid var(--gray-300)",
-                        borderRadius: "8px",
-                        background: currentPage === 1 ? "var(--gray-100)" : "var(--white)",
-                        color: currentPage === 1 ? "var(--gray-400)" : "var(--gray-700)",
-                        cursor: currentPage === 1 ? "not-allowed" : "pointer",
-                        fontWeight: "500",
-                        transition: "all 0.2s ease",
-                      }}
-                    >
-                      ← Previous
-                    </button>
-
-                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
-                        const showPage = page === 1 || page === totalPages || (page >= currentPage - 1 && page <= currentPage + 1);
-
-                        if (!showPage && page === 2) {
-                          return (
-                            <span key={page} style={{ padding: "8px 4px", color: "var(--gray-400)" }}>
-                              ...
-                            </span>
-                          );
-                        }
-
-                        if (!showPage && page === totalPages - 1) {
-                          return (
-                            <span key={page} style={{ padding: "8px 4px", color: "var(--gray-400)" }}>
-                              ...
-                            </span>
-                          );
-                        }
-
-                        if (!showPage) return null;
-
-                        return (
-                          <button
-                            key={page}
-                            onClick={() => handlePageChange(page)}
-                            className="pagination-btn"
-                            style={{
-                              padding: "8px 14px",
-                              border: "2px solid var(--gray-300)",
-                              borderRadius: "8px",
-                              background: currentPage === page ? "var(--primary-blue)" : "var(--white)",
-                              color: currentPage === page ? "var(--white)" : "var(--gray-700)",
-                              cursor: "pointer",
-                              fontWeight: currentPage === page ? "700" : "500",
-                              transition: "all 0.2s ease",
-                              minWidth: "40px",
-                            }}
-                          >
-                            {page}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <button
-                      onClick={() => handlePageChange(currentPage + 1)}
-                      disabled={currentPage === totalPages}
-                      className="pagination-btn"
-                      style={{
-                        padding: "8px 12px",
-                        border: "2px solid var(--gray-300)",
-                        borderRadius: "8px",
-                        background: currentPage === totalPages ? "var(--gray-100)" : "var(--white)",
-                        color: currentPage === totalPages ? "var(--gray-400)" : "var(--gray-700)",
-                        cursor: currentPage === totalPages ? "not-allowed" : "pointer",
-                        fontWeight: "500",
-                        transition: "all 0.2s ease",
-                      }}
-                    >
-                      Next →
-                    </button>
-
-                    <span
-                      style={{
-                        marginLeft: "12px",
-                        color: "var(--gray-600)",
-                        fontSize: "0.9rem",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Page {currentPage} of {totalPages} ({filteredAppointments.length} total)
-                    </span>
-                  </div>
-                )}
+                <Pagination page={currentPage} pages={totalPages} count={filteredAppointments.length}
+                  onChange={handlePageChange} label="Appointments - bottom" />
               </>
             )}
             

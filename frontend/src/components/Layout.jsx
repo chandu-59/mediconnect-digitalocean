@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import NotificationCenter from "./NotificationCenter";
@@ -9,6 +9,37 @@ export default function Layout({ children }) {
   const { pathname } = useLocation();
   const [patientMenuOpen, setPatientMenuOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const menu = useRef(null);
+  const toggle = useRef(null);
+  const patients = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen && !patientMenuOpen) return;
+    function dismiss(event) {
+      if (toggle.current?.contains(event.target)) return;
+      if (!menu.current?.contains(event.target)) setMenuOpen(false);
+      if (!patients.current?.parentElement.contains(event.target)) setPatientMenuOpen(false);
+    }
+    function escape(event) {
+      if (event.key !== "Escape") return;
+      if (patientMenuOpen) {
+        setPatientMenuOpen(false);
+        patients.current?.focus();
+      } else {
+        setMenuOpen(false);
+        toggle.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menuOpen, patientMenuOpen]);
 
   // Collapse the mobile menu whenever the route changes
   useEffect(() => {
@@ -29,11 +60,12 @@ export default function Layout({ children }) {
 
           <button
             type="button"
+            ref={toggle}
             className="menu-toggle"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
             aria-controls="primary-menu"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => { setPatientMenuOpen(false); setMenuOpen(!menuOpen); }}
           >
             <span className="menu-toggle-bar" />
             <span className="menu-toggle-bar" />
@@ -41,7 +73,9 @@ export default function Layout({ children }) {
           </button>
         </div>
 
-        <div id="primary-menu" className={`header-menu ${menuOpen ? "open" : ""}`}>
+        <div ref={menu} id="primary-menu" onClick={event => {
+          if (event.target.closest("a")) setMenuOpen(false);
+        }} className={`header-menu ${menuOpen ? "open" : ""}`}>
           <nav className="nav-links" aria-label="Main">
             <NavLink to="/dashboard">Dashboard</NavLink>
             <NavLink to="/my-medi-kit">Medi-Kit</NavLink>
@@ -53,6 +87,8 @@ export default function Layout({ children }) {
                 <div className={`nav-dropdown ${patientMenuOpen ? "open" : ""}`}>
                   <button
                     type="button"
+                    ref={patients}
+                    aria-controls="patient-links"
                     className="nav-dropdown-trigger"
                     aria-expanded={patientMenuOpen}
                     onClick={() => setPatientMenuOpen((open) => !open)}
@@ -60,15 +96,15 @@ export default function Layout({ children }) {
                     Patients <span className="nav-caret" aria-hidden="true" />
                   </button>
 
-                  <div className="nav-dropdown-menu" onClick={() => setPatientMenuOpen(false)}>
-                    <Link to="/patients">Patient List</Link>
-                    <Link to="/patients/new">New Patient</Link>
+                  <div id="patient-links" className="nav-dropdown-menu" onClick={() => setPatientMenuOpen(false)}>
+                    <NavLink end to="/patients">Patient List</NavLink>
+                    <NavLink end to="/patients/new">New Patient</NavLink>
                     <div className="nav-dropdown-divider"></div>
                     <div className="nav-dropdown-title">Patient Workspace</div>
-                    <Link to="/patients/case-sheets/new">New Case Sheet</Link>
-                    <Link to="/patients/case-sheets/follow-ups">Follow-ups</Link>
-                    <Link to="/patients/case-sheets/prescriptions">Prescription History</Link>
-                    <Link to="/patients/timeline">Timeline View</Link>
+                    <NavLink end to="/patients/case-sheets/new">New Case Sheet</NavLink>
+                    <NavLink end to="/patients/case-sheets/follow-ups">Follow-ups</NavLink>
+                    <NavLink end to="/patients/case-sheets/prescriptions">Prescription History</NavLink>
+                    <NavLink end to="/patients/timeline">Timeline View</NavLink>
                   </div>
                 </div>
               </>

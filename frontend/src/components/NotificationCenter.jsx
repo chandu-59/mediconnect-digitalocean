@@ -55,18 +55,20 @@ function NotificationSection({ title, items, onOpen }) {
       <h4 className="notif-section-title">{title}</h4>
       <ul className="notif-list">
         {items.map((n) => (
-          <li
-            key={n.id}
-            className={`notif-item${n.is_read ? "" : " unread"}`}
-            onClick={() => onOpen(n)}
-          >
-            <span className="notif-icon" aria-hidden="true">
-              {KIND_META[n.kind]?.icon || "🔔"}
-            </span>
-            <div className="notif-item-body">
-              <p>{n.message}</p>
-              <time dateTime={n.created_at}>{formatTime(n.created_at)}</time>
-            </div>
+          <li key={n.id}>
+            <button
+              type="button"
+              className={`notif-item${n.is_read ? "" : " unread"}`}
+              onClick={() => onOpen(n)}
+            >
+              <span className="notif-icon" aria-hidden="true">
+                {KIND_META[n.kind]?.icon || "🔔"}
+              </span>
+              <span className="notif-item-body">
+                <span>{n.message}</span>
+                <time dateTime={n.created_at}>{formatTime(n.created_at)}</time>
+              </span>
+            </button>
           </li>
         ))}
       </ul>
@@ -95,19 +97,30 @@ export default function NotificationCenter() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [toasts, setToasts] = useState([]);
   const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("loading");
+  const [readError, setReadError] = useState(false);
+  const requestId = useRef(0);
   const wrapperRef = useRef(null);
   const unreadItems = items.filter((n) => !n.is_read);
   const readItems = items.filter((n) => n.is_read);
 
   const refresh = useCallback(async () => {
     if (!userId) return;
+    const id = ++requestId.current;
     let data;
     try {
       data = await Api.listNotifications();
     } catch {
+      if (id === requestId.current) setStatus("failed");
       return;
     }
-    const list = data.notifications || [];
+    if (id !== requestId.current) return;
+    if (!Array.isArray(data?.notifications)) {
+      setStatus("failed");
+      return;
+    }
+    setStatus("ready");
+    const list = data.notifications;
     const newestId = list.reduce((max, n) => Math.max(max, n.id), 0);
     setItems(list);
     setUnreadCount(data.unread_count || 0);
@@ -131,7 +144,10 @@ export default function NotificationCenter() {
     if (!userId) return undefined;
     refresh();
     const timer = setInterval(refresh, POLL_INTERVAL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      requestId.current++;
+      clearInterval(timer);
+    };
   }, [userId, refresh]);
 
   useEffect(() => {
@@ -141,13 +157,28 @@ export default function NotificationCenter() {
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    const handleKey = event => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        wrapperRef.current?.querySelector(".notif-bell")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handleClick);
+    document.addEventListener("focusin", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handleClick);
+      document.removeEventListener("focusin", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
 
   const markRead = async (id) => {
     try {
       await Api.markNotificationRead(id);
+      setReadError(false);
+    } catch {
+      setReadError(true);
     } finally {
       refresh();
     }
@@ -168,6 +199,9 @@ export default function NotificationCenter() {
   const markAllRead = async () => {
     try {
       await Api.markAllNotificationsRead();
+      setReadError(false);
+    } catch {
+      setReadError(true);
     } finally {
       refresh();
     }
@@ -201,7 +235,15 @@ export default function NotificationCenter() {
                 </button>
               )}
             </div>
-            {items.length === 0 ? (
+            {readError && <p role="alert" className="notif-empty">Could not mark notifications as read.</p>}
+            {status === "loading" && <p role="status" className="notif-empty">Loading notifications...</p>}
+            {status === "failed" && (
+              <p role="alert" className="notif-empty">
+                Could not refresh notifications.{" "}
+                <button type="button" className="notif-link-btn" onClick={refresh}>Retry</button>
+              </p>
+            )}
+            {items.length === 0 ? status === "ready" && (
               <p className="notif-empty">You're all caught up.</p>
             ) : (
               <>

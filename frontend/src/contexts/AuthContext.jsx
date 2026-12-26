@@ -8,8 +8,12 @@ const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
-    const stored = localStorage.getItem("user");
-    return stored ? JSON.parse(stored) : null;
+    try {
+      const stored = JSON.parse(localStorage.getItem("user"));
+      return stored?.id && localStorage.getItem("token") ? stored : null;
+    } catch {
+      return null;
+    }
   });
 
   const [token, setToken] = useState(() => localStorage.getItem("token"));
@@ -20,20 +24,16 @@ export function AuthProvider({ children }) {
   // --- Patient login ---
   const login = async (phone, password) => {
     const res = await Api.login({ phone, password });
-    setUser({ ...res.user, role: "patient" }); // add role
+    setUser(res.user);
     setToken(res.access);
-    localStorage.setItem("user", JSON.stringify({ ...res.user, role: "patient" }));
-    localStorage.setItem("token", res.access);
     log.info("Patient signed in", { user_id: res.user?.id });
   };
 
   // --- Doctor login ---
   const loginDoctor = async (phone, password) => {
     const res = await Api.loginDoctor({ phone, password });
-    setUser({ ...res.user, role: "doctor" });
+    setUser(res.user);
     setToken(res.access);
-    localStorage.setItem("user", JSON.stringify({ ...res.user, role: "doctor" }));
-    localStorage.setItem("token", res.access);
     log.info("Doctor signed in", { user_id: res.user?.id });
   };
 

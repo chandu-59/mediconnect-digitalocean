@@ -1,73 +1,107 @@
 import React, { useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { useNavigate } from "react-router-dom";
 import InstallAppButton from "../components/InstallAppButton";
 import DownloadAppButton from "../components/DownloadAppButton";
 import "../styles/LoginPage.css";
 
-export default function LoginPage() {
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const { login } = useAuth();
-  const navigate = useNavigate();
-  const [error, setError] = useState("");
+function errorMessage(error) {
+  if (error instanceof TypeError) return "Could not connect. Check your connection and try again.";
+  const messages = Object.entries(error.data || {}).flatMap(([field, value]) =>
+    Array.isArray(value) ? value.map(message =>
+      field === "non_field_errors" ? message : field.replaceAll("_", " ") + ": " + message
+    ) : []
+  );
+  return messages.join(" ") || error.message || "Please try again.";
+}
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError(""); // clear previous errors
+export default function LoginPage({ doctor = false, register = false }) {
+  const { login, loginDoctor, signup, signupDoctor } = useAuth();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const signInPath = doctor ? "/doctor-login" : "/";
+  const role = doctor ? "doctor" : "patient";
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (pending) return;
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    fields.phone = fields.phone.trim();
+    setPending(true);
+    setError("");
+    let created = false;
     try {
-      await login(phone, password);
-      navigate("/dashboard");
+      if (register) {
+        await (doctor ? signupDoctor : signup)(fields);
+        created = true;
+        if (!doctor) {
+          navigate(signInPath, { replace: true, state: { created } });
+          return;
+        }
+      }
+      await (doctor ? loginDoctor : login)(fields.phone, fields.password);
+      navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(err.message || "Login failed");
+      if (created) navigate(signInPath, { replace: true, state: { created } });
+      else setError(errorMessage(err));
+    } finally {
+      setPending(false);
     }
-  };
+  }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <h2 className="login-title">🔑 Patient Login</h2>
-
-        {error && <p className="error-text">{error}</p>}
-
-        <form className="login-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="📱 Phone Number"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            required
-          />
-          <input
-            type="password"
-            placeholder="🔒 Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <button type="submit" className="login-btn">
-            Log In
+    <main className="login-page">
+      <section className="login-card">
+        <div className="login-brand"><span aria-hidden="true">+</span>MediConnect</div>
+        <h1>{register ? "Create your account" : "Welcome back"}</h1>
+        <nav aria-label="Account type" className="role-selector">
+          <NavLink end to={register ? "/signup" : "/"}>Patient</NavLink>
+          <NavLink to={register ? "/doctor-signup" : "/doctor-login"}>Doctor</NavLink>
+        </nav>
+        {state?.created && !error && <p role="status">Account created. Sign in to continue.</p>}
+        <form className="login-form" onSubmit={handleSubmit} aria-busy={pending}>
+          {register && (
+            <>
+              <div className="login-names">
+                <label>First name<input name="first_name" autoComplete="given-name" required /></label>
+                <label>Last name<input name="last_name" autoComplete="family-name" required /></label>
+              </div>
+              <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+            </>
+          )}
+          <label>Phone number
+            <input name="phone" type="tel" autoComplete={register ? "tel" : "username"} required />
+          </label>
+          <div>
+            <label htmlFor="password">Password</label>
+            <div className="password-field">
+              <input id="password" name="password" type={visible ? "text" : "password"}
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={register ? 8 : undefined} required />
+              <button type="button" onClick={() => setVisible(!visible)}
+                aria-label={visible ? "Hide password" : "Show password"}>
+                {visible ? "Hide" : "Show"}
+              </button>
+            </div>
+            {register && <small>Use at least 8 characters.</small>}
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" className="login-btn" disabled={pending}>
+            {pending ? (register ? "Creating account..." : "Signing in...") :
+              register ? "Create " + role + " account" : "Sign in as " + role}
           </button>
         </form>
-
         <p className="signup-text">
-          Don’t have an account?{" "}
-          <a href="/signup" className="signup-link">
-            Sign up
-          </a>
+          {register ? "Already registered? " : "New to MediConnect? "}
+          <Link to={register ? signInPath : doctor ? "/doctor-signup" : "/signup"}>
+            {register ? "Sign in" : "Create an account"}
+          </Link>
         </p>
-
-
-        <p className="signup-text">
-          Are you a doctor?{" "}
-          <a href="/doctor-login" className="signup-link">
-            Doctor Login
-          </a>
-        </p>
-
-        <DownloadAppButton />
-        <InstallAppButton />
-      </div>
-    </div>
+        {!register && <><DownloadAppButton /><InstallAppButton /></>}
+      </section>
+    </main>
   );
 }

@@ -4,14 +4,11 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import LoginPage from "./pages/Login";
 import PrivateRoute from "./components/PrivateRoute";
 
-// Every page except login is split into its own chunk so the first screen loads fast.
-const SignUp = lazy(() => import("./pages/SignUp"));
+// Every page except authentication screens is split into its own chunk so the first screen loads fast.
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const DoctorsPage = lazy(() => import("./pages/DoctorsPage"));
 const Unauthorized = lazy(() => import("./pages/Unauthorized"));
 const PatientsPage = lazy(() => import("./pages/PatientsPage"));
-const DoctorLoginPage = lazy(() => import("./pages/DoctorLogin"));
-const DoctorSignupPage = lazy(() => import("./pages/DoctorSignUp"));
 const PatientForm = lazy(() => import("./components/PatientForm"));
 const CaseSheetForm = lazy(() => import("./pages/Case_sheets/CaseSheetForm"));
 const PatientTimelinePage = lazy(() => import("./pages/PatientTimelinePage"));
@@ -56,9 +53,9 @@ export default function App() {
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<LoginPage />} />
-          <Route path="/signup" element={<SignUp />} />
-          <Route path="/doctor-login" element={<DoctorLoginPage />} />
-          <Route path="/doctor-signup" element={<DoctorSignupPage />} />
+          <Route path="/signup" element={<LoginPage key="signup" register />} />
+          <Route path="/doctor-login" element={<LoginPage key="doctor" doctor />} />
+          <Route path="/doctor-signup" element={<LoginPage key="doctor-signup" doctor register />} />
           {/* 🔀 Redirect based on role after login */}
           <Route path="/home" element={<RoleBasedRedirect />} />
 
@@ -163,6 +160,7 @@ export default function App() {
 
 
           <Route path="/unauthorized" element={<Unauthorized />} />
+          <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
         </Suspense>
       </Router>

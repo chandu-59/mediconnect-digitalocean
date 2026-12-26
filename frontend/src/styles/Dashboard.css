@@ -1,54 +1,5 @@
 /* Dashboard.css - Madhav's Homoeopathy */
 
-/* ===== CSS Variables for Theming ===== */
-:root {
-  --primary-blue: #2563eb;
-  --primary-blue-dark: #1e40af;
-  --primary-blue-light: #60a5fa;
-  --accent-green: #10b981;
-  --accent-green-dark: #059669;
-  --danger-red: #ef4444;
-  --danger-red-dark: #dc2626;
-  --warning-yellow: #f59e0b;
-  --gray-50: #f9fafb;
-  --gray-100: #f3f4f6;
-  --gray-200: #e5e7eb;
-  --gray-300: #d1d5db;
-  --gray-400: #9ca3af;
-  --gray-500: #6b7280;
-  --gray-600: #4b5563;
-  --gray-700: #374151;
-  --gray-800: #1f2937;
-  --gray-900: #111827;
-  --white: #ffffff;
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-  --wa-green: #25D366;
-}
-
-/* ===== Global Styles ===== */
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  padding: 0;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  color: var(--gray-800);
-  background: var(--gray-50);
-}
-
-/* ===== General Layout ===== */
-.dashboard-grid {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: linear-gradient(to bottom right, #f0f9ff 0%, #e0f2fe 50%, #f8fafc 100%);
-}
-
 /* ===== Page Grid ===== */
 .appointments-page {
   display: grid;
@@ -70,19 +21,6 @@ body {
 }
 
 /* ===== Card Styles ===== */
-.card {
-  background: var(--white);
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  border: 1px solid rgba(37, 99, 235, 0.08);
-  transition: all 0.3s ease;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  border-color: rgba(37, 99, 235, 0.15);
-}
 
 /* Left side (Form) */
 .form-container {
@@ -575,12 +513,6 @@ body {
   transition: all 0.3s ease;
 }
 
-.stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-xl);
-  border-color: var(--primary-blue);
-}
-
 .stat-card h4 {
   margin: 0 0 8px 0;
   font-size: 0.9rem;
@@ -597,9 +529,6 @@ body {
 }
 
 /* ===== Appointment toolbar ===== */
-.pagination-container + div {
-  margin-top: 16px;
-}
 
 .appointments-table .btn-success,
 .appointments-table .btn-danger {
@@ -824,12 +753,6 @@ body {
     width: 100%;
   }
 
-  .pagination-container > span {
-    flex-basis: 100%;
-    margin-left: 0 !important;
-    text-align: center;
-    white-space: normal !important;
-  }
 }
 
 @media (max-width: 480px) {

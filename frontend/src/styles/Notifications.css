@@ -92,12 +92,21 @@
 }
 
 .notif-item {
+  width: 100%;
+  background: white;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  overflow-wrap: anywhere;
   display: flex;
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid #f1f5f9;
   cursor: pointer;
 }
+
+.notif-item:focus-visible { outline-offset: -3px; }
 
 .notif-item:hover {
   background: #f8fafc;
@@ -107,7 +116,8 @@
   background: #eff6ff;
 }
 
-.notif-item-body p {
+.notif-item-body > span {
+  display: block;
   margin: 0 0 4px;
   font-size: 0.9rem;
 }
