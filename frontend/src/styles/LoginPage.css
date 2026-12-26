@@ -1,3 +1,22 @@
+.login-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("./assets/logo.jpg"); 
+  background-repeat: repeat;
+  background-position: center;
+  background-size: 420px auto; /* adjust if needed */
+  opacity: 0.06;               /* watermark effect */
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
+}
+
+
 .login-page {
   min-height: 100vh;
   min-height: 100dvh;
@@ -166,4 +185,15 @@
   margin-top: 12px;
   font-size: 0.9rem;
   color: var(--gray-700);
+}
+
+/* ===== Print Styles ===== */
+@media print {
+  .login-page {
+    background: var(--white);
+  }
+  
+  .login-page::before {
+    display: none;
+  }
 }
