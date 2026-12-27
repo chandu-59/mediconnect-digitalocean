@@ -361,39 +361,6 @@
 }
 
 /* ===== Buttons ===== */
-.btn {
-  padding: 10px 16px;
-  border-radius: 10px;
-  border: 2px solid var(--gray-300);
-  background: var(--white);
-  cursor: pointer;
-  font-weight: 500;
-  font-size: 0.95rem;
-  box-shadow: var(--shadow-sm);
-}
-
-.btn:hover {
-  border-color: var(--primary-blue);
-  color: var(--primary-blue);
-  box-shadow: var(--shadow-md);
-}
-
-.btn.small {
-  font-size: 0.85rem;
-  padding: 6px 12px;
-}
-
-.btn.danger {
-  border-color: var(--danger-red);
-  color: var(--danger-red);
-}
-
-.btn.danger:hover {
-  background: var(--danger-red);
-  color: var(--white);
-  border-color: var(--danger-red);
-}
-
 .appointments-page .btn-primary {
   background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-dark) 100%);
   color: var(--white);
@@ -407,9 +374,9 @@
   width: 100%;
 }
 
-.appointments-page .btn-primary:hover {
+.appointments-page .btn-primary:hover:where(:not(:disabled)) {
   box-shadow: var(--shadow-lg);
-  background: linear-gradient(135deg, var(--primary-blue-dark) 0%, var(--primary-blue) 100%);
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
 }
 
 /* ===== Icon Buttons ===== */
@@ -546,25 +513,6 @@
 
 /* ===== Appointment toolbar ===== */
 
-.appointments-table .btn-success,
-.appointments-table .btn-danger {
-  border: 0;
-  color: var(--white);
-}
-
-.appointments-table .btn-success {
-  background: linear-gradient(135deg, var(--accent-green) 0%, var(--accent-green-dark) 100%);
-}
-
-.appointments-table .btn-danger {
-  background: linear-gradient(135deg, var(--danger-red) 0%, var(--danger-red-dark) 100%);
-}
-
-.appointments-table .btn-success:hover,
-.appointments-table .btn-danger:hover {
-  color: var(--white);
-  filter: brightness(0.95);
-}
 .appt-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -825,12 +773,6 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border-width: 0;
-}
-
-/* Focus visible for keyboard navigation */
-*:focus-visible {
-  outline: 3px solid var(--primary-blue);
-  outline-offset: 2px;
 }
 
 /* ===== Print Styles ===== */

@@ -225,7 +225,7 @@ export default function DoctorAvailabilityPage() {
         {error && <div className="availability-alert">{error}</div>}
 
         <form className="availability-form card" onSubmit={onCreate}>
-          <h3>Add New Slot</h3>
+          <h3>Add New Weekly Slot</h3>
           <div className="availability-grid">
             <label>
               Day

@@ -18,6 +18,7 @@
 
 
 .login-page {
+  position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
@@ -85,6 +86,11 @@
   text-decoration: none;
 }
 
+.role-selector a:hover {
+  background: #dbe7fa;
+  color: #1747ac;
+}
+
 .role-selector a.active {
   background: white;
   color: #1747ac;
@@ -129,6 +135,11 @@
   cursor: pointer;
 }
 
+.password-field button:hover {
+  background: #edf2fa;
+  border-radius: 0 8px 8px 0;
+}
+
 .login-btn {
   background: #2055c9;
   color: white;
@@ -158,6 +169,8 @@
 
 .signup-text { margin-top: 20px; text-align: center; font-size: .94rem; }
 .signup-text a { color: #1747ac; font-weight: 600; }
+
+.signup-text a:hover { text-decoration: underline; }
 
 .install-app {
   margin-top: 24px;

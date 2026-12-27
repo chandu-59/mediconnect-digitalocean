@@ -341,8 +341,10 @@ body:has(.modal-backdrop) {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 12px 20px;
-  border: none;
+  padding: 10px 16px;
+  background: var(--white);
+  color: var(--gray-800);
+  border: 1px solid var(--gray-300);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-weight: 600;
@@ -353,12 +355,13 @@ body:has(.modal-backdrop) {
   box-shadow: var(--shadow-sm);
 }
 
-.btn:hover {
+.btn:hover:where(:not(:disabled)) {
+  border-color: var(--primary-blue);
   box-shadow: var(--shadow-md);
 }
 
-.btn:active {
-  transform: translateY(0);
+.btn:active:where(:not(:disabled)) {
+  box-shadow: var(--shadow-xs);
 }
 
 .btn:disabled {
@@ -368,31 +371,34 @@ body:has(.modal-backdrop) {
 }
 
 /* Button Variants */
+.btn-primary, .btn-success, .btn-danger {
+  border: none;
+}
 .btn-primary {
   background: linear-gradient(135deg, var(--primary-indigo) 0%, var(--primary-indigo-dark) 100%);
   color: var(--white);
 }
 
-.btn-primary:hover {
-  background: linear-gradient(135deg, var(--primary-indigo-dark) 0%, var(--primary-indigo) 100%);
+.btn-primary:hover:where(:not(:disabled)) {
+  background: linear-gradient(135deg, var(--primary-indigo-dark) 0%, #3730a3 100%);
 }
 
 .btn-success {
-  background: linear-gradient(135deg, var(--success-green) 0%, var(--accent-green-dark) 100%);
+  background: linear-gradient(135deg, #15803d 0%, #047857 100%);
   color: var(--white);
 }
 
-.btn-success:hover {
-  background: linear-gradient(135deg, var(--accent-green-dark) 0%, var(--success-green) 100%);
+.btn-success:hover:where(:not(:disabled)) {
+  background: linear-gradient(135deg, #166534 0%, #065f46 100%);
 }
 
 .btn-danger {
-  background: linear-gradient(135deg, var(--danger-red) 0%, #dc2626 100%);
+  background: linear-gradient(135deg, var(--danger-red-dark) 0%, #b91c1c 100%);
   color: var(--white);
 }
 
-.btn-danger:hover {
-  background: linear-gradient(135deg, #dc2626 0%, var(--danger-red) 100%);
+.btn-danger:hover:where(:not(:disabled)) {
+  background: linear-gradient(135deg, #b91c1c 0%, #991b1b 100%);
 }
 
 .btn-secondary {
@@ -400,7 +406,7 @@ body:has(.modal-backdrop) {
   color: var(--gray-800);
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:where(:not(:disabled)) {
   background: var(--gray-300);
 }
 
@@ -411,12 +417,17 @@ body:has(.modal-backdrop) {
   box-shadow: none;
 }
 
-.btn-outline:hover {
+.btn-outline:hover:where(:not(:disabled)) {
   background: var(--primary-indigo);
   color: var(--white);
 }
 
 /* Button Sizes */
+.btn-xs {
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
 .btn-sm {
   padding: 8px 14px;
   font-size: 0.85rem;
@@ -730,7 +741,7 @@ a {
   transition: color var(--transition-fast);
 }
 
-a:hover {
+a:where(:hover) {
   color: var(--primary-blue-dark);
   text-decoration: underline;
 }

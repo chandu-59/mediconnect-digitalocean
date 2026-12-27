@@ -160,17 +160,21 @@
 }
 
 .nav-links > a:hover,
-.nav-dropdown-trigger:hover {
-  background: rgba(255, 255, 255, 0.18);
+.nav-dropdown-trigger:hover,
+.nav-dropdown-trigger[aria-expanded="true"] {
+  background: #1e3a8a;
   color: var(--white);
   text-decoration: none;
 }
 
 .nav-links > a.active {
-  background: rgba(255, 255, 255, 0.24);
+  background: #fff;
+  color: var(--primary-blue-dark);
   font-weight: 700;
 }
 
+.brand:focus-visible,
+.notif-bell:focus-visible,
 .nav-dropdown-trigger:focus-visible,
 .nav-links > a:focus-visible,
 .menu-toggle:focus-visible,
@@ -262,8 +266,8 @@
 }
 
 .logout-btn:hover {
-  background: var(--danger-red);
-  border-color: var(--danger-red);
+  background: var(--danger-red-dark);
+  border-color: var(--danger-red-dark);
 }
 
 /* ================================
@@ -341,15 +345,6 @@
     min-height: 40px;
     padding: 8px 16px;
     background: transparent;
-  }
-
-  .nav-links > a:hover,
-  .nav-dropdown-trigger:hover {
-    background: rgba(255, 255, 255, 0.16);
-  }
-
-  .nav-links > a.active {
-    background: rgba(255, 255, 255, 0.22);
   }
 
   .nav-dropdown-menu {
