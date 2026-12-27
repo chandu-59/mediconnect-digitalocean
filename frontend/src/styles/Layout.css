@@ -48,8 +48,8 @@
 
 .brand-logo {
   flex: none;
-  width: 1.05em;
-  width: 1.5cap;
+  width: 1.575em;
+  width: 2.25cap;
   aspect-ratio: 6 / 5;
   /* Show the central 200px of the 432px PNG so the MH letters sit on the baseline. */
   background: url("./assets/MH_logo.png") center / 216% auto no-repeat;
