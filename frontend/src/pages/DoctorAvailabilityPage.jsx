@@ -280,7 +280,7 @@ export default function DoctorAvailabilityPage() {
             <p>No slots yet. Add your first availability slot above.</p>
           ) : (
             <div className="availability-table-wrap">
-              <table className="availability-table">
+              <table className="availability-table data-table">
                 <thead>
                   <tr>
                     <th>Day</th>
@@ -295,7 +295,7 @@ export default function DoctorAvailabilityPage() {
                     const isEditing = editingId === row.id;
                     return (
                       <tr key={row.id}>
-                        <td>
+                        <td data-label="Day">
                           {isEditing ? (
                             <select
                               value={editForm.weekday}
@@ -313,7 +313,7 @@ export default function DoctorAvailabilityPage() {
                             weekdayLabel[row.weekday]
                           )}
                         </td>
-                        <td>
+                        <td data-label="Start">
                           {isEditing ? (
                             <input
                               type="time"
@@ -326,7 +326,7 @@ export default function DoctorAvailabilityPage() {
                             toInputTime(row.start_time)
                           )}
                         </td>
-                        <td>
+                        <td data-label="End">
                           {isEditing ? (
                             <input
                               type="time"
@@ -339,7 +339,7 @@ export default function DoctorAvailabilityPage() {
                             toInputTime(row.end_time)
                           )}
                         </td>
-                        <td>
+                        <td data-label="Status">
                           {isEditing ? (
                             <label className="availability-toggle">
                               <input
@@ -447,7 +447,7 @@ export default function DoctorAvailabilityPage() {
             <p>No one-day overrides yet.</p>
           ) : (
             <div className="availability-table-wrap">
-              <table className="availability-table">
+              <table className="availability-table data-table">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -462,7 +462,7 @@ export default function DoctorAvailabilityPage() {
                     const isEditing = editingOverrideId === row.id;
                     return (
                       <tr key={row.id}>
-                        <td>
+                        <td data-label="Date">
                           {isEditing ? (
                             <input
                               type="date"
@@ -475,7 +475,7 @@ export default function DoctorAvailabilityPage() {
                             row.date
                           )}
                         </td>
-                        <td>
+                        <td data-label="Start">
                           {isEditing ? (
                             <input
                               type="time"
@@ -488,7 +488,7 @@ export default function DoctorAvailabilityPage() {
                             toInputTime(row.start_time)
                           )}
                         </td>
-                        <td>
+                        <td data-label="End">
                           {isEditing ? (
                             <input
                               type="time"
@@ -501,7 +501,7 @@ export default function DoctorAvailabilityPage() {
                             toInputTime(row.end_time)
                           )}
                         </td>
-                        <td>
+                        <td data-label="Status">
                           {isEditing ? (
                             <label className="availability-toggle">
                               <input

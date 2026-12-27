@@ -20,6 +20,8 @@ python manage.py runserver  # runs at http://127.0.0.1:8000
 ```
 
 ### 2) Frontend
+Use Node.js 22.13 or later in the 22.x series, or Node.js 24 or later.
+
 ```bash
 cd ../frontend
 npm install
@@ -40,6 +42,8 @@ Run `python manage.py migrate` in `backend` before using this feature.
 See [iOS installation, native builds and sandbox tests](ios/README.md). The login page offers Safari Home Screen instructions and can show a public TestFlight or App Store link.
 
 ## Appointment attachments
+
+On the dashboard, patients can tap **View details** to see the files attached to a booking. Doctors can open files under the patient's name. Images and PDFs open inside MediConnect with zoom controls. For multi-page PDFs, use the arrows to change pages. Password-protected PDFs prompt for the document password. The viewer loads PDF.js and its supporting files from the app itself.
 
 Review `python manage.py migrate --plan` before deploying. If `core.0018_remove_chiefcomplaint_voice_note` is pending, it deletes legacy voice files and drops their database field. Preserve those files and the database together before running that migration. The container entrypoint runs pending migrations by default. The new attachment feature requires `core.0020_appointment_attachment`. Patients may include up to three PDF, JPEG or PNG files of up to 5 MiB each when booking. Reports are stored in a separate database table and deleted with the appointment. Include their size and privacy requirements when planning database storage, backups and retention.
 

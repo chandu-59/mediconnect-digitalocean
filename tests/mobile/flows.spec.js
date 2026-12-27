@@ -1,9 +1,67 @@
 const { test, expect } = require("@playwright/test");
+const { readFileSync } = require("node:fs");
 
 const password = "local-only-123";
 const phone = (id) => (test.info().project.name.includes("iPad") ? "820000000" : "810000000") + id;
 const names = ["", "River", "Sky", "Ocean", "Forest", "Meadow", "Garden", "Lake"];
 const date = "2036-03-03"; // Monday
+const reportName = "Appointment-laboratory-results-" + "1234567890".repeat(5) + ".pdf";
+
+// Use different colours to verify the actual rendered page, even without a PDF plug-in.
+function twoPageReport() {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 400] >>",
+    ...[5, 6].map(id => `<< /Type /Page /Parent 2 0 R /Resources << >> /Contents ${id} 0 R >>`),
+    ...["1 0 0", "0 0 1"].map(color => {
+      const stream = color + " rg 0 0 300 400 re f\n";
+      return `<< /Length ${stream.length} >>\nstream\n${stream}endstream`;
+    }),
+  ];
+  let pdf = "%PDF-1.4\n";
+  let xref = "xref\n0 7\n0000000000 65535 f \n";
+  objects.forEach((object, index) => {
+    xref += String(pdf.length).padStart(10, "0") + " 00000 n \n";
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  return Buffer.from(pdf + xref + `trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF`);
+}
+
+async function checkReport(page, embedded) {
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const button = page.getByRole("button", { name: "View " + reportName });
+  await expect(button).toBeVisible();
+  await expect.poll(() => button.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const card = element.closest('tr, [role="dialog"]').getBoundingClientRect();
+    return bounds.left >= card.left && bounds.right <= card.right &&
+      bounds.top >= card.top && bounds.bottom <= card.bottom && bounds.width > 200;
+  })).toBe(true);
+  if (embedded) await page.evaluate(() => { window.mediconnectApp = { postMessage() {} }; });
+  await button.tap();
+  const dialog = page.getByRole("dialog", { name: reportName });
+  const canvas = dialog.locator("canvas");
+  const pixel = () => canvas.evaluate(el => Array.from(el.getContext("2d").getImageData(10, 10, 1, 1).data));
+  await expect(canvas).toBeVisible({ timeout: 12000 });
+  expect(await pixel()).toEqual([255, 0, 0, 255]);
+  await expect(dialog.locator("a[download]")).toHaveCount(embedded ? 0 : 1);
+  await dialog.getByLabel("Next page").tap();
+  await expect(canvas).toBeVisible();
+  expect(await pixel()).toEqual([0, 0, 255, 255]);
+  await dialog.getByLabel("Zoom in").tap();
+  await expect(dialog.getByText("150%")).toBeVisible();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(dialog.getByLabel("Close dialog")).toBeInViewport();
+  await expect(canvas).toBeInViewport();
+  await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByLabel("Previous page").tap();
+  await expect(canvas).toBeVisible();
+  expect(await pixel()).toEqual([255, 0, 0, 255]);
+  await dialog.getByLabel("Close dialog").tap();
+  if (embedded) await page.evaluate(() => { delete window.mediconnectApp; });
+  await page.setViewportSize(original);
+}
 
 async function visit(page, path) {
   if (page.url() !== "about:blank") await page.waitForLoadState("networkidle");
@@ -103,21 +161,37 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await upload.setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
     await patient.locator(".appointment-form [type=submit]").tap();
     await expect(patient.locator(".appointment-form [role=alert]")).toContainText("Choose a PDF");
-    await upload.setInputFiles("../../frontend/public/icons/apple-touch-icon.png");
+    await upload.setInputFiles([
+      { name: reportName, mimeType: "application/pdf", buffer: twoPageReport() },
+      { name: "apple-touch-icon.png", mimeType: "image/png", buffer: readFileSync("../../frontend/public/icons/apple-touch-icon.png") },
+      { name: "photo.jpg", mimeType: "image/jpeg", buffer: readFileSync("../../frontend/src/styles/assets/logo.jpg") },
+    ]);
     const appointment = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
     await expect(patient.locator(".whatsapp-btn")).toHaveAttribute("href", new RegExp("^https://wa.me/" + phone(1)));
+    await expect(patient.locator(".appointment-details-button")).toContainText("3 files");
     await patient.getByText("View details").tap();
     await expect(patient.getByRole("dialog")).toContainText("Sandbox visit");
+    await checkReport(patient, false);
     await patient.getByText(/View apple-touch-icon/).tap();
     await patient.getByRole("dialog", { name: "apple-touch-icon.png" }).waitFor();
     await expect.poll(() => patient.locator('img[alt="apple-touch-icon.png"]').evaluateAll(imgs => imgs[0]?.naturalWidth)).toBeGreaterThan(0);
     await patient.getByLabel("Close dialog").last().tap();
+    await patient.route("**/attachments/*/", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await patient.getByText(/View photo.jpg/).tap();
+    const photo = patient.getByRole("dialog", { name: "photo.jpg" });
+    await expect(photo.getByRole("alert")).toContainText("Unable to open");
+    await photo.getByText("Retry").tap();
+    await expect.poll(() => photo.locator("img").evaluateAll(imgs => imgs[0]?.naturalWidth)).toBeGreaterThan(0);
+    await photo.getByLabel("Zoom in").tap();
+    await expect(photo.getByText("150%")).toBeVisible();
+    await photo.getByLabel("Close dialog").tap();
     await patient.getByLabel("Close dialog").tap();
     await visit(doctor, "/dashboard");
     await doctor.locator(".notif-bell").tap();
     await expect(doctor.locator(".notif-item").first()).toContainText("Sky");
     await save(doctor, () => doctor.getByText("Mark all read").tap(), "/read-all/");
     await doctor.locator(".notif-bell").tap();
+    await checkReport(doctor, true);
     await doctor.getByText(/View apple-touch-icon/).tap();
     await expect.poll(() => doctor.locator('img[alt="apple-touch-icon.png"]').evaluateAll(imgs => imgs[0]?.naturalWidth)).toBeGreaterThan(0);
     await doctor.getByLabel("Close dialog").tap();
@@ -248,7 +322,12 @@ test("one-day availability override create, edit, delete and menu", async ({ pag
   await override.locator("input[type=time]").first().fill("14:00");
   await override.locator("input[type=time]").last().fill("16:00");
   const row = await save(page, () => override.locator("[type=submit]").tap(), endpoint);
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.getByText("Edit", { exact: true }).tap();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const saveButton = page.getByText("Save", { exact: true });
+  await saveButton.scrollIntoViewIfNeeded();
+  await expect(saveButton).toBeInViewport({ ratio: 1 });
   await page.locator("table input[type=time]").last().fill("17:30");
   const changed = await save(page, () => page.getByText("Save", { exact: true }).tap(), endpoint, "PATCH");
   expect(changed.end_time).toBe("17:30:00");
@@ -297,7 +376,12 @@ test("Android and embedded WebView installation choices remain separate", async 
       await visit(page, "/");
       await expect(page.getByText(/TestFlight/)).toHaveCount(0);
       if (embedded) await expect(page.locator(".install-app")).toHaveCount(0);
-      else await expect(page.locator("a[download]")).toHaveAttribute("href", "/static/download/mediconnect.apk");
+      else {
+        await expect(page.locator("a[download]")).toHaveAttribute("href", "/static/download/mediconnect.apk");
+        await page.addInitScript(() => { window.mediconnectApp = { postMessage() {} }; });
+        await visit(page, "/");
+        await expect(page.locator(".install-app")).toHaveCount(0);
+      }
     } finally {
       await page.close();
     }

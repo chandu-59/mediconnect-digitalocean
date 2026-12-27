@@ -2,6 +2,7 @@
   max-width: 1100px;
   margin: 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -125,9 +126,13 @@
   color: #475569;
 }
 
-.actions {
+.availability-table .actions {
   display: flex;
   gap: 6px;
+}
+
+.availability-table .actions .btn {
+  width: auto;
 }
 
 @media (max-width: 900px) {
@@ -138,10 +143,24 @@
 
 @media (max-width: 640px) {
   .availability-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .actions {
-    flex-wrap: wrap;
+  .availability-table td {
+    padding: 8px 0;
+    align-items: center;
+  }
+
+  .availability-grid input:not([type="checkbox"]),
+  .availability-table input:not([type="checkbox"]),
+  .availability-table select {
+    min-width: 0;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .availability-table .actions .btn {
+    flex: 1;
+    min-height: 44px;
   }
 }

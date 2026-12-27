@@ -1,8 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-export default function ModalCard({ title, children, onClose }) {
+export default function ModalCard({ title, children, onClose, className = "" }) {
   const dialog = useRef(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    dialog.current.focus({ preventScroll: true });
+    return () => previous?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
     function handleKeyDown(event) {
       const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
@@ -16,15 +22,7 @@ export default function ModalCard({ title, children, onClose }) {
   return createPortal(
     <div
       role="presentation"
-      style={{
-        position: "fixed",
-        inset: 0,
-        backgroundColor: "rgba(0,0,0,0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000
-      }}
+      className="modal-backdrop"
       onClick={(event) => { event.stopPropagation(); onClose(); }}
     >
       <div
@@ -32,27 +30,13 @@ export default function ModalCard({ title, children, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="card"
-        style={{
-          width: "600px",
-          maxWidth: "calc(100vw - 32px)",
-          maxHeight: "80vh",
-          overflowY: "auto",
-          padding: 20,
-          position: "relative"
-        }}
+        tabIndex={-1}
+        className={`card modal-card ${className}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 12
-          }}
-        >
-          <strong style={{ overflowWrap: "anywhere" }}>{title}</strong>
-          <button className="btn btn-xs" onClick={onClose} aria-label="Close dialog">
+        <div className="modal-heading">
+          <strong>{title}</strong>
+          <button type="button" className="btn btn-xs" onClick={onClose} aria-label="Close dialog">
             ×
           </button>
         </div>

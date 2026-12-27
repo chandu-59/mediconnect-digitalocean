@@ -159,6 +159,51 @@ body {
   padding: 16px;
 }
 
+body:has(.modal-backdrop) {
+  overflow: hidden;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 1300;
+}
+
+.card.modal-card {
+  position: relative;
+  width: min(100%, 600px);
+  max-height: 90vh;
+  max-height: min(90dvh, 100%);
+  padding: 0 clamp(12px, 4vw, 20px) 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.modal-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  background: var(--white);
+}
+
+.modal-heading .btn {
+  flex: 0 0 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.4rem;
+}
+
 /* ===== Grid System ===== */
 .grid {
   display: grid;

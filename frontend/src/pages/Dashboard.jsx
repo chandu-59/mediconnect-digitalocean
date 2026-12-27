@@ -441,7 +441,7 @@ const handleApprove = useCallback(
                   <div className="appt-search">
                     <input
                       type="search"
-                      placeholder="Search patient name or phone"
+                      placeholder="Name or phone"
                       aria-label="Search appointments by patient name or phone"
                       value={searchTerm}
                       onChange={handleSearchChange}
@@ -533,6 +533,11 @@ const handleApprove = useCallback(
                               onClick={() => setSelectedAppointment(a)}
                             >
                               View details
+                              {!!a.attachments?.length && (
+                                <span className="attachment-count">
+                                  {a.attachments.length} {a.attachments.length === 1 ? "file" : "files"}
+                                </span>
+                              )}
                             </button>
                           </td>
                         </tr>
@@ -585,49 +590,30 @@ const handleApprove = useCallback(
                       {paginatedAppointments.length > 0 ? (
                         paginatedAppointments.map((a) => (
                           <tr key={a.id}>
-                            <td data-label="Patient">
+                            <td data-label="Patient" className="appt-patient">
                               <strong>{a.patient_name}</strong>
                               <AppointmentAttachments appointment={a} />
                             </td>
 
-                            <td data-label="Scheduled">
-                              <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
-                                <div style={{ fontWeight: "500", fontSize: "0.9rem" }}>
-                                    {formatScheduledLabel(a.scheduled_at)}
-                                  </div>
-
-
-                                <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
-                                  <input
-                                    type="datetime-local"
-                                    defaultValue={toDateTimeLocal(a.scheduled_at)}
-                                    onBlur={(e) => {
-                                      const newVal = e.target.value;
-                                      const oldVal = toDateTimeLocal(a.scheduled_at);
-                                      if (newVal && newVal !== oldVal) {
-                                        handleReschedule(a.id, newVal);
-                                      }
-                                    }}
-                                    aria-label={`Reschedule appointment for ${a.patient_name}`}
-                                    disabled={!!saving[a.id]}
-                                    style={{
-                                      fontSize: "0.8rem",
-                                      padding: "4px 6px",
-                                      borderRadius: "6px",
-                                      border: "1px solid var(--gray-300)",
-                                      minWidth: "160px",
-                                      maxWidth: "100%",
-                                    }}
-                                  />
-                                  <small style={{ opacity: 0.7, fontSize: "0.7rem", whiteSpace: "nowrap" }}>(edit to reschedule)</small>
-                                </div>
-
-                                {rowError[a.id] && (
-                                  <div className="row-error" style={{ fontSize: "0.75rem", wordBreak: "break-word" }}>
-                                    ⚠️ {rowError[a.id]}
-                                  </div>
-                                )}
+                            <td data-label="Scheduled" className="appt-schedule">
+                              <time dateTime={a.scheduled_at}>{formatScheduledLabel(a.scheduled_at)}</time>
+                              <div className="appt-reschedule">
+                                <input
+                                  type="datetime-local"
+                                  defaultValue={toDateTimeLocal(a.scheduled_at)}
+                                  onBlur={(e) => {
+                                    const newVal = e.target.value;
+                                    const oldVal = toDateTimeLocal(a.scheduled_at);
+                                    if (newVal && newVal !== oldVal) {
+                                      handleReschedule(a.id, newVal);
+                                    }
+                                  }}
+                                  aria-label={`Reschedule appointment for ${a.patient_name}`}
+                                  disabled={!!saving[a.id]}
+                                />
+                                <small>Edit to reschedule</small>
                               </div>
+                              {rowError[a.id] && <div className="row-error" role="alert">{rowError[a.id]}</div>}
                             </td>
 
                             <td data-label="Status">
@@ -635,14 +621,13 @@ const handleApprove = useCallback(
                             </td>
 
                             <td data-label="Actions">
-                              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                              <div className="appt-actions">
                                 {a.status?.toLowerCase() !== "approved" && a.status?.toLowerCase() !== "done" && (
                                   <button
                                     onClick={() => handleApprove(a)}
                                     disabled={!!saving[a.id]}
                                     className="btn btn-sm btn-success"
                                     title="Approve appointment"
-                                    style={{ fontSize: "0.8rem", padding: "6px 10px", whiteSpace: "nowrap" }}
                                   >
                                     {saving[a.id] ? "..." : "✓ Approve"}
                                   </button>
@@ -654,23 +639,21 @@ const handleApprove = useCallback(
                                     disabled={!!saving[a.id]}
                                     className="btn btn-sm btn-danger"
                                     title="Cancel appointment"
-                                    style={{ fontSize: "0.8rem", padding: "6px 10px", whiteSpace: "nowrap" }}
                                   >
                                     ✕ Cancel
                                   </button>
                                 )}
 
-                              {a.status?.toLowerCase() === "approved" && (
-                                <button
-                                  onClick={() => handleComplete(a)}
-                                  disabled={!!saving[a.id]}
-                                  className="btn btn-sm btn-success"
-                                  title="Mark as completed"
-                                  style={{ fontSize: "0.8rem", padding: "6px 10px", whiteSpace: "nowrap" }}
-                                >
-                                  ✔️ Complete
-                                </button>
-                              )}
+                                {a.status?.toLowerCase() === "approved" && (
+                                  <button
+                                    onClick={() => handleComplete(a)}
+                                    disabled={!!saving[a.id]}
+                                    className="btn btn-sm btn-success"
+                                    title="Mark as completed"
+                                  >
+                                    ✔️ Complete
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -703,6 +686,7 @@ const handleApprove = useCallback(
           title={`Appointment ${selectedAppointment.appointment_code || `#${selectedAppointment.id}`}`}
           onClose={closeAppointmentDetails}
         >
+          <AppointmentAttachments appointment={selectedAppointment} />
           <dl className="appointment-details-list">
             <AppointmentDetail label="Appointment ID" value={selectedAppointment.id} />
             <AppointmentDetail label="Appointment code" value={selectedAppointment.appointment_code} />
@@ -715,7 +699,6 @@ const handleApprove = useCallback(
             <AppointmentDetail label="Reason" value={selectedAppointment.reason || "Not provided"} />
             <AppointmentDetail label="Created at" value={formatDateTime(selectedAppointment.created_at)} />
           </dl>
-          <AppointmentAttachments appointment={selectedAppointment} />
         </ModalCard>
       )}
     </Layout>

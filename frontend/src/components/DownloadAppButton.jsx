@@ -7,7 +7,7 @@ export default function DownloadAppButton() {
   const [started, setStarted] = useState(false);
   const ua = navigator.userAgent;
   // Android browsers only. "; wv)" marks a WebView, which includes the Android app itself.
-  if (!/Android/.test(ua) || /; wv\)/.test(ua)) {
+  if (window.mediconnectApp || !/Android/.test(ua) || /; wv\)/.test(ua)) {
     return null;
   }
 

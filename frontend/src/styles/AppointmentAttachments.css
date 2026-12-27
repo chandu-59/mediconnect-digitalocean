@@ -1,0 +1,102 @@
+.report-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.report-list > button {
+  min-height: 44px;
+  text-align: left;
+  color: #1747ac;
+  background: #edf4ff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.card.report-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 900px);
+  max-height: 100%;
+  padding: 0 10px 10px;
+}
+
+.report-dialog .modal-heading {
+  padding: 6px 0;
+}
+
+.report-dialog .modal-heading strong {
+  max-height: 3.2em;
+  overflow-y: auto;
+}
+
+.report-password {
+  display: grid;
+  gap: 8px;
+}
+
+.report-controls,
+.report-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.report-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  flex: none;
+  margin-bottom: 8px;
+  color: var(--gray-700);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-controls > div:last-child {
+  margin-left: auto;
+}
+
+.report-controls button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid #dbeafe;
+  background: #edf4ff;
+  color: #1747ac;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.report-controls button:disabled {
+  color: var(--gray-400);
+  background: var(--gray-50);
+  cursor: default;
+}
+
+.report-viewport {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--gray-200);
+  border-radius: 6px;
+}
+
+.report-viewport img,
+.report-viewport canvas:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.report-save {
+  flex: none;
+  text-align: center;
+  padding-top: 10px;
+  min-height: 44px;
+}

@@ -56,12 +56,14 @@
 
 .appointment-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
 .appointment-form .input,
 .appointment-form select,
 .appointment-form textarea {
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -141,28 +143,24 @@
   width: 100%;
   border-collapse: collapse;
   background: var(--white);
-  table-layout: fixed;
+  table-layout: auto;
 }
 
-/* Responsive column widths */
-.appointments-table th:nth-child(1),
-.appointments-table td:nth-child(1) {
-  width: 20%;
+/* Allow room for the status, date picker and buttons before sharing the rest. */
+.appointments-table th:nth-child(1) {
+  width: 28%;
 }
 
-.appointments-table th:nth-child(2),
-.appointments-table td:nth-child(2) {
-  width: 35%;
+.appointments-table th:nth-child(2) {
+  width: 32%;
 }
 
-.appointments-table th:nth-child(3),
-.appointments-table td:nth-child(3) {
-  width: 15%;
+.appointments-table td strong {
+  overflow-wrap: anywhere;
 }
 
-.appointments-table th:nth-child(4),
-.appointments-table td:nth-child(4) {
-  width: 30%;
+.appointments-table .badge {
+  white-space: nowrap;
 }
 
 .appointments-table thead {
@@ -199,33 +197,16 @@
   background: linear-gradient(to right, rgba(37, 99, 235, 0.03), rgba(37, 99, 235, 0.01));
 }
 
-.appointments-table tbody tr:last-child td {
-  border-bottom: none;
+@media (min-width: 861px) {
+  .appointments-table tbody tr:last-child td {
+    border-bottom: none;
+  }
 }
 
 .patient-appointments-table th:nth-child(1),
-.patient-appointments-table td:nth-child(1) {
-  width: 25%;
-}
-
 .patient-appointments-table th:nth-child(2),
-.patient-appointments-table td:nth-child(2) {
-  width: 25%;
-}
-
-.patient-appointments-table th:nth-child(3),
-.patient-appointments-table td:nth-child(3) {
-  width: 15%;
-}
-
-.patient-appointments-table th:nth-child(4),
-.patient-appointments-table td:nth-child(4) {
-  width: 15%;
-}
-
-.patient-appointments-table th:nth-child(5),
-.patient-appointments-table td:nth-child(5) {
-  width: 20%;
+.patient-appointments-table th:nth-child(5) {
+  width: 24%;
 }
 
 .patient-appointments-table tbody tr {
@@ -238,6 +219,10 @@
 }
 
 .appointment-details-button {
+  min-height: 44px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
   padding: 6px 10px;
   border: 1px solid var(--gray-300);
   border-radius: 6px;
@@ -245,6 +230,39 @@
   color: var(--primary-blue);
   cursor: pointer;
   white-space: nowrap;
+}
+
+.attachment-count {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--gray-600);
+}
+
+.appt-reschedule,
+.appt-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.appt-reschedule {
+  margin-top: 6px;
+  font-size: 0.9rem;
+  color: var(--gray-600);
+}
+
+.appt-reschedule input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--gray-300);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.appt-actions .btn {
+  padding: 8px 10px;
 }
 
 .appointment-details-button:hover {
@@ -378,7 +396,7 @@
   border-color: var(--danger-red);
 }
 
-.btn-primary {
+.appointments-page .btn-primary {
   background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-dark) 100%);
   color: var(--white);
   border: none;
@@ -391,7 +409,7 @@
   width: 100%;
 }
 
-.btn-primary:hover {
+.appointments-page .btn-primary:hover {
   box-shadow: var(--shadow-lg);
   background: linear-gradient(135deg, var(--primary-blue-dark) 0%, var(--primary-blue) 100%);
 }
@@ -642,13 +660,9 @@
     position: relative;
     top: 0;
   }
-
-  .appointments-table {
-    table-layout: auto;
-  }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 860px) {
   .appointments-page {
     gap: 16px;
   }
@@ -660,7 +674,7 @@
   }
 
   .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin-bottom: 16px;
   }
@@ -673,19 +687,22 @@
     font-size: 1.6rem;
   }
 
-  .appt-toolbar .btn-primary {
-    width: 100%;
-  }
-
   .appt-toolbar-controls {
     flex-basis: 100%;
-    justify-content: stretch;
+    min-width: 0;
+    justify-content: space-between;
   }
 
   .appt-search {
-    flex: 1 1 100%;
+    min-width: 0;
     max-width: none;
     order: -1;
+  }
+
+  .appt-search .search-input,
+  .appt-page-size select {
+    font-size: 1rem;
+    min-height: 44px;
   }
 
   /* Each table row becomes a labelled card */
@@ -717,13 +734,17 @@
   }
 
   .appointments-table td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    width: auto !important;
+    display: block;
     padding: 10px 0;
     border-bottom: 1px dashed var(--gray-200);
+  }
+
+  .appointments-table td[data-label] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: end;
+    gap: 8px 12px;
     text-align: right;
   }
 
@@ -733,7 +754,6 @@
 
   .appointments-table td[data-label]::before {
     content: attr(data-label);
-    flex: none;
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -742,17 +762,56 @@
     text-align: left;
   }
 
-  .appointments-table td > div {
-    align-items: flex-end !important;
-    justify-content: flex-end;
+  .appt-patient .report-list,
+  .appt-schedule .appt-reschedule,
+  .appt-schedule .row-error {
+    grid-column: 1 / -1;
+    justify-self: stretch;
     min-width: 0;
+    margin: 0;
+    text-align: left;
   }
 
-  .appointments-table td input[type="datetime-local"] {
-    min-width: 0 !important;
+  .appt-reschedule input {
+    flex: 1 1 215px;
+    font-size: 1rem;
+    min-height: 44px;
+  }
+
+  .appointments-table td[data-label="Actions"] {
+    display: block;
+  }
+
+  .appointments-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .appt-actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 620px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-card h4 {
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .appt-toolbar .btn-primary,
+  .appt-search {
     width: 100%;
+    flex-basis: 100%;
   }
 
+  .form-container h3,
+  .appointments-container h3 {
+    font-size: 1.125rem;
+  }
 }
 
 @media (max-width: 480px) {
@@ -798,17 +857,4 @@
     box-shadow: none;
     border: 1px solid var(--gray-300);
   }
-}
-.report-list { display: grid; min-width: 0; gap: 4px; margin-top: 6px; }
-.report-list > button {
-  min-height: 44px;
-  text-align: left;
-  color: #1747ac;
-  background: #edf4ff;
-  border: 0;
-  border-radius: 8px;
-  padding: 8px;
-  font: inherit;
-  overflow-wrap: anywhere;
-  cursor: pointer;
 }
