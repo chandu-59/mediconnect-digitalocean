@@ -30,10 +30,13 @@
 ================================ */
 .brand {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 0.45em;
   flex: 1 1 0;
   min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: max(52px, 1.5em);
   color: var(--white);
   text-decoration: none;
 }
@@ -45,10 +48,11 @@
 
 .brand-logo {
   flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  background: url("./assets/MH_logo.png") center / contain no-repeat;
+  width: 1.05em;
+  width: 1.5cap;
+  aspect-ratio: 6 / 5;
+  /* Show the central 200px of the 432px PNG so the MH letters sit on the baseline. */
+  background: url("./assets/MH_logo.png") center / 216% auto no-repeat;
 }
 
 .welcome-text {
@@ -56,8 +60,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 1rem;
-  font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--white);
 }
@@ -300,10 +302,7 @@
 
   .brand {
     flex: 0 1 auto;
-  }
-
-  .welcome-text {
-    font-size: 1.1rem;
+    font-size: 1.25rem;
   }
 
   .menu-toggle {
@@ -318,6 +317,7 @@
   .nav-links {
     order: 1;
     flex: 1;
+    min-width: max-content;
     flex-direction: row;
     align-items: center;
     justify-content: center;

@@ -42,11 +42,22 @@
 
 .login-brand {
   display: flex;
-  gap: 5px;
-  align-items: center;
-  font-size: 1.1rem;
+  align-items: baseline;
+  gap: 0.2em;
+  font-size: 1.375rem;
   font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
   color: #1747ac;
+}
+
+/* The blue M spans 53% of the PNG, with 13% transparent space below it. */
+.login-brand img {
+  width: 1.33em;
+  width: 1.9cap;
+  height: auto;
+  margin-inline-start: -0.11em;
+  transform: translateY(13%);
 }
 
 .login-card h1 {
