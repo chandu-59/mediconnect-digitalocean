@@ -7,6 +7,7 @@ from rest_framework import status, generics
 from rest_framework.throttling import ScopedRateThrottle
 from .models import User
 from .serializers import UserSerializer, LoginSerializer, RegisterSerializer
+from .tokens import AndroidRefreshToken
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from core.permissions import IsDoctor
 
@@ -57,7 +58,11 @@ class LoginView(generics.GenericAPIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         user = serializer.validated_data["user"]
         logger.info("Login succeeded user_id=%s role=%s", user.id, user.role)
-        refresh = RefreshToken.for_user(user)
+        # The APK uses Android's default WebView user agent. Regular Android
+        # browsers keep the same refresh policy as other web clients.
+        agent = request.headers.get("User-Agent", "")
+        android_app = "Android" in agent and "; wv)" in agent
+        refresh = (AndroidRefreshToken if android_app else RefreshToken).for_user(user)
         return Response(
             {
                 "refresh": str(refresh),
@@ -86,4 +91,3 @@ class PatientListView(generics.ListCreateAPIView):
         response = super().create(request, *args, **kwargs)
         logger.info("Patient created id=%s by user_id=%s", response.data.get("id"), request.user.id)
         return response
-    

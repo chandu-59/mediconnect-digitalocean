@@ -4,7 +4,7 @@ A small native app that opens the deployed MediConnect site, `PUBLIC_API_URL` in
 
 The app adds what a plain WebView lacks:
 
-- The back button moves through pages.
+- Back returns to the previous page. From the first page it puts the app in the background.
 - WhatsApp, phone and email links open in their own apps.
 - File attachments use the phone's file picker.
 - Voice dictation asks for microphone access.
@@ -12,6 +12,12 @@ The app adds what a plain WebView lacks:
 - Push notifications appear in the phone's notification bar, even when the app is closed.
 
 It needs an internet connection and Android 8.0 or later.
+
+## Staying signed in
+
+Doctor and patient sign-ins in the Android app last 30 days from login. Back and reopening the app keep that session. To sign out sooner, open the menu and tap **Logout**.
+
+The website and API handle this behavior. Deploy both together. Installed APKs pick it up when they reload the site. The 30-day deadline applies to new Android WebView sign-ins. Sessions issued earlier keep their existing refresh policy.
 
 ## Push notifications
 

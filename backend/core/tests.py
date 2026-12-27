@@ -3,6 +3,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from django.utils import timezone
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -69,6 +70,66 @@ class PublicRouteTests(SimpleTestCase):
         response = self.client.get('/doctors/', HTTP_HOST='10.0.1.216')
 
         self.assertEqual(response.status_code, 400)
+
+
+class SessionTests(TestCase):
+    credentials = {"phone": "7000000001", "password": "session-test"}
+    webview = "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36"
+
+    def setUp(self):
+        User.objects.create_user(**self.credentials)
+        self.client = APIClient()
+
+    def login(self, agent):
+        response = self.client.post(
+            "/patients/login/", self.credentials, format="json", HTTP_USER_AGENT=agent
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def refresh(self, token):
+        return self.client.post("/api/token/refresh/", {"refresh": token}, format="json")
+
+    def test_android_rotation_preserves_deadline_and_caps_last_access(self):
+        # Sign in 30 days ago, with two minutes remaining today.
+        start = timezone.now() - timedelta(days=30) + timedelta(minutes=2)
+        with patch("rest_framework_simplejwt.tokens.aware_utcnow", return_value=start):
+            login = self.login(self.webview)
+        original = RefreshToken(login["refresh"])
+        self.assertEqual(original["exp"] - original["iat"], 30 * 86400)
+        rotated = self.refresh(login["refresh"])
+        self.assertEqual(rotated.status_code, 200)
+        self.assertNotEqual(rotated.data["refresh"], login["refresh"])
+        self.assertEqual(self.refresh(login["refresh"]).status_code, 401)
+        self.assertEqual(RefreshToken(rotated.data["refresh"])["exp"], original["exp"])
+        self.assertEqual(AccessToken(rotated.data["access"])["exp"], original["exp"])
+
+        deadline = start + timedelta(days=30)
+        with patch("rest_framework_simplejwt.tokens.aware_utcnow", return_value=deadline):
+            self.assertEqual(self.refresh(rotated.data["refresh"]).status_code, 401)
+            response = self.client.get(
+                "/notifications/", HTTP_AUTHORIZATION="Bearer " + rotated.data["access"]
+            )
+            self.assertEqual(response.status_code, 401)
+
+    def test_logout_revokes_refresh_token(self):
+        login = self.login(self.webview)
+        access = AccessToken(login["access"])
+        self.assertEqual(access["exp"] - access["iat"], 15 * 60)
+        response = self.client.post(
+            "/api/token/blacklist/", {"refresh": login["refresh"]}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.refresh(login["refresh"]).status_code, 401)
+
+    def test_android_browser_keeps_rolling_web_session(self):
+        yesterday = timezone.now() - timedelta(days=1)
+        with patch("rest_framework_simplejwt.tokens.aware_utcnow", return_value=yesterday):
+            login = self.login("Mozilla/5.0 (Linux; Android 14) Chrome/130")
+        original = RefreshToken(login["refresh"])
+        self.assertEqual(original["exp"] - original["iat"], 7 * 86400)
+        rotated = self.refresh(login["refresh"])
+        self.assertGreater(RefreshToken(rotated.data["refresh"])["exp"], original["exp"])
 
 
 class SmokeTest(TestCase):

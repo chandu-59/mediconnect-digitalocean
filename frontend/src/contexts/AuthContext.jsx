@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Api } from "../api/api";
+import { readSession, watchSession } from "../api/session";
 import { syncAppSession } from "../utils/appBridge";
 import { createLogger } from "../utils/logger";
 
@@ -7,33 +8,24 @@ const log = createLogger("auth");
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem("user"));
-      return stored?.id && localStorage.getItem("token") ? stored : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState(readSession);
+  useEffect(() => watchSession(next => {
+    setSession(current => current?.token === next?.token ? current : next);
+  }), []);
 
-  const [token, setToken] = useState(() => localStorage.getItem("token"));
-
+  const user = session?.user ?? null;
   const userId = user?.id ?? null;
   useEffect(() => syncAppSession(userId), [userId]);
 
   // --- Patient login ---
   const login = async (phone, password) => {
     const res = await Api.login({ phone, password });
-    setUser(res.user);
-    setToken(res.access);
     log.info("Patient signed in", { user_id: res.user?.id });
   };
 
   // --- Doctor login ---
   const loginDoctor = async (phone, password) => {
     const res = await Api.loginDoctor({ phone, password });
-    setUser(res.user);
-    setToken(res.access);
     log.info("Doctor signed in", { user_id: res.user?.id });
   };
 
@@ -51,16 +43,12 @@ export function AuthProvider({ children }) {
   // --- Logout for both roles ---
   const logout = () => {
     log.info("Signed out");
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("refresh");
+    Api.logout();
   };
 
   const value = {
     user,
-    token,
+    token: session?.token ?? null,
     login,         // patient login
     signup,        // patient signup
     loginDoctor,   // doctor login

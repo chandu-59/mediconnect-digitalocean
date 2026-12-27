@@ -76,7 +76,7 @@ async function visit(page, path) {
 async function register(page, id, doctor) {
   await visit(page, doctor ? "/doctor-signup" : "/signup");
   for (const [name, value] of Object.entries({
-    first_name: names[id], last_name: "Demo", email: phone(id) + "@example.invalid", phone: phone(id), password
+    first_name: names[id] || "Session", last_name: "Demo", email: phone(id) + "@example.invalid", phone: phone(id), password
   })) await page.locator("[name=" + name + "]").fill(value);
   await page.locator(".login-btn").click();
   if (!doctor) {
@@ -159,6 +159,89 @@ for (const [role, id] of [["doctor", 9], ["patient", 0]]) {
   });
 }
 
+test.describe("Android WebView session", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36" });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.mediconnectApp = { postMessage(value) { this.userId = JSON.parse(value).userId; } };
+    });
+  });
+
+  for (const [role, id] of [["doctor", 13], ["patient", 14]]) {
+    test(`${role} stays signed in through Back and relaunch until Logout`, async ({ page }) => {
+      const registration = await page.request.post("/patients/register/", {
+        data: { role, first_name: "Back", last_name: "Test", phone: phone(id), password },
+      });
+      expect(registration.status()).toBe(201);
+      await visit(page, "/");
+      const initialHistory = await page.evaluate(() => history.length);
+      await page.getByRole("link", { name: "Doctor" }).tap();
+      await page.getByRole("link", { name: "Create an account" }).tap();
+      if (role === "patient") await page.getByRole("link", { name: "Patient" }).tap();
+      await page.getByRole("link", { name: "Sign in" }).tap();
+      await login(page, id);
+      await expect(page.locator(".appointments-table")).toBeVisible();
+      expect(await page.evaluate(() => history.length)).toBe(initialHistory);
+      const userId = await page.evaluate(() => window.mediconnectApp.userId);
+      expect(userId).toBeTruthy();
+
+      await page.locator(".menu-toggle").tap();
+      await page.getByRole("link", { name: "Medi-Kit", exact: true }).tap();
+      await expect(page.locator(".medi-kit-page")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/dashboard$/);
+      for (const path of ["/", "/doctor-login", "/signup", "/doctor-signup"]) {
+        await page.goto(path);
+        await expect(page.locator(".appointments-table")).toBeVisible();
+        expect(await page.evaluate(() => window.mediconnectApp.userId)).toBe(userId);
+      }
+
+      await page.locator(".menu-toggle").tap();
+      await save(page, () => page.locator(".logout-btn").tap(), "/api/token/blacklist/");
+      await expect(page.locator(".login-btn")).toBeVisible();
+      await page.goBack();
+      await expect(page.locator(".login-btn")).toBeVisible();
+      expect(await page.evaluate(() => window.mediconnectApp.userId)).toBeNull();
+    });
+  }
+
+  test("access renewal survives an outage and expires at the original 30-day deadline", async ({ page }) => {
+    await page.clock.install();
+    await register(page, 15, false);
+    await expect(page.locator(".appointments-table")).toBeVisible();
+    const original = await page.evaluate(() => localStorage.refresh);
+    const claims = token => JSON.parse(Buffer.from(token.split(".")[1], "base64url"));
+    const { exp, iat } = claims(original);
+    expect(exp - iat).toBe(30 * 86400);
+
+    // Several dashboard requests encounter the same expired access token.
+    await page.evaluate(() => localStorage.token = "expired");
+    await page.route("**/api/token/refresh/", route => route.fulfill({ status: 503 }));
+    await page.reload();
+    await expect(page.getByText(/Failed to load appointments/)).toBeVisible();
+    expect(await page.evaluate(() => localStorage.refresh)).toBe(original);
+    await page.unroute("**/api/token/refresh/");
+    let renewals = 0;
+    page.on("request", request => { if (request.url().endsWith("/api/token/refresh/")) renewals++; });
+    await page.goto("/");
+    await expect(page.locator(".appointments-table")).toBeVisible();
+    const renewed = await page.evaluate(() => localStorage.refresh);
+    expect(renewals).toBe(1);
+    expect(renewed).not.toBe(original);
+    expect(claims(renewed).exp).toBe(exp);
+
+    await page.clock.fastForward(24 * 86400000);
+    await page.clock.fastForward(5 * 86400000);
+    await expect(page.locator(".appointments-table")).toBeVisible();
+    await page.clock.fastForward(86400000);
+    await expect(page.locator(".login-btn")).toBeVisible();
+    expect(await page.evaluate(() => [localStorage.user, localStorage.token, localStorage.refresh]))
+      .toEqual([undefined, undefined, undefined]);
+    await page.goto("/dashboard");
+    await expect(page.locator(".login-btn")).toBeVisible();
+  });
+});
+
 test("native bridge signs in and removes its notification token at logout", async ({ page }) => {
   await page.addInitScript(() => {
     window.mediconnectApp = { postMessage(value) {
@@ -179,6 +262,7 @@ test("an expired time disappears and clears the selection while booking", async 
   await page.addInitScript(() => {
     localStorage.user = JSON.stringify({ id: 1, role: "patient" });
     localStorage.token = "synthetic";
+    localStorage.refresh = "test." + btoa(JSON.stringify({ exp: Date.now() / 1000 + 3600 })) + ".test";
   });
   await page.route("**/doctors/", route => route.fulfill({ json: [{ id: 1, first_name: "Test", last_name: "Doctor" }] }));
   await page.route("**/appointments/", route => route.fulfill({ json: [] }));

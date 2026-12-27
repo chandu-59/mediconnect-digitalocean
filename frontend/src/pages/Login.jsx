@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import InstallAppButton from "../components/InstallAppButton";
 import DownloadAppButton from "../components/DownloadAppButton";
@@ -17,7 +17,7 @@ function errorMessage(error) {
 }
 
 export default function LoginPage({ doctor = false, register = false }) {
-  const { login, loginDoctor, signup, signupDoctor } = useAuth();
+  const { user, login, loginDoctor, signup, signupDoctor } = useAuth();
   const navigate = useNavigate();
   const { state } = useLocation();
   const [error, setError] = useState("");
@@ -25,6 +25,9 @@ export default function LoginPage({ doctor = false, register = false }) {
   const [visible, setVisible] = useState(false);
   const signInPath = doctor ? "/doctor-login" : "/";
   const role = doctor ? "doctor" : "patient";
+
+  // Covers successful sign-in, WebView relaunches at / and older Back entries.
+  if (user) return <Navigate to="/dashboard" replace />;
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -44,7 +47,6 @@ export default function LoginPage({ doctor = false, register = false }) {
         }
       }
       await (doctor ? loginDoctor : login)(fields.phone, fields.password);
-      navigate("/dashboard", { replace: true });
     } catch (err) {
       if (created) navigate(signInPath, { replace: true, state: { created } });
       else setError(errorMessage(err));
@@ -62,8 +64,8 @@ export default function LoginPage({ doctor = false, register = false }) {
         </div>
         <h1>{register ? "Create your account" : "Welcome back"}</h1>
         <nav aria-label="Account type" className="role-selector">
-          <NavLink end to={register ? "/signup" : "/"}>Patient</NavLink>
-          <NavLink to={register ? "/doctor-signup" : "/doctor-login"}>Doctor</NavLink>
+          <NavLink replace end to={register ? "/signup" : "/"}>Patient</NavLink>
+          <NavLink replace to={register ? "/doctor-signup" : "/doctor-login"}>Doctor</NavLink>
         </nav>
         {state?.created && !error && <p role="status">Account created. Sign in to continue.</p>}
         <form className="login-form" onSubmit={handleSubmit} aria-busy={pending}>
@@ -100,7 +102,7 @@ export default function LoginPage({ doctor = false, register = false }) {
         </form>
         <p className="signup-text">
           {register ? "Already registered? " : "New to MediConnect? "}
-          <Link to={register ? signInPath : doctor ? "/doctor-signup" : "/signup"}>
+          <Link replace to={register ? signInPath : doctor ? "/doctor-signup" : "/signup"}>
             {register ? "Sign in" : "Create an account"}
           </Link>
         </p>

@@ -1,18 +1,71 @@
 import { createLogger } from "../utils/logger";
+import { clearSession, saveSession } from "./session";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const log = createLogger("api");
 
 const AUTH_FREE_PATHS = ["/patients/login/", "/patients/register/", "/doctors/login/", "/doctors/register/"];
 
-function saveSession(res) {
-  localStorage.setItem("token", res.access);
-  localStorage.setItem("refresh", res.refresh);
-  localStorage.setItem("user", JSON.stringify(res.user));
+function postRefreshToken(action, refresh) {
+  return fetch(`${API_BASE}/api/token/${action}/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh }),
+  });
+}
+
+function revoke(refresh) {
+  postRefreshToken("blacklist", refresh)
+    .then(response => {
+      if (!response.ok && response.status !== 401) {
+        log.warn(`Token revocation failed status=${response.status}`);
+      }
+    })
+    .catch(error => log.warn("Token revocation failed", error));
+}
+
+async function renew(refresh) {
+  const response = await postRefreshToken("refresh", refresh);
+  if (!response.ok) {
+    // Only a rejected credential ends the session. Outages can be retried.
+    if (response.status === 401 && refresh === localStorage.getItem("refresh")) {
+      clearSession();
+    }
+    throw new Error(`Token refresh failed status=${response.status}`);
+  }
+  const data = await response.json();
+  if (!data.access) throw new Error("Missing access token in refresh response");
+  if (refresh !== localStorage.getItem("refresh")) {
+    // Logout or a different login won the race with this request.
+    if (data.refresh) revoke(data.refresh);
+    return null;
+  }
+  saveSession(data);
+  return data.access;
+}
+
+// Rotation invalidates the old refresh token. Share the result with all 401s
+// from that session, including responses that arrive after rotation finishes.
+let lastRefresh;
+async function refreshAccess(refresh) {
+  if (lastRefresh?.refresh !== refresh) {
+    if (refresh !== localStorage.getItem("refresh")) return null;
+    lastRefresh = { refresh, request: renew(refresh) };
+  }
+  try {
+    const access = await lastRefresh.request;
+    return access === localStorage.getItem("token") ? access : null;
+  } catch (error) {
+    if (lastRefresh?.refresh === refresh) lastRefresh = null;
+    log.warn("Token refresh failed", error);
+    return null;
+  }
 }
 
 async function http(url, options = {}, asBlob = false) {
-  const token = localStorage.getItem("token");
+  const needsAuth = !AUTH_FREE_PATHS.some((p) => url.includes(p));
+  const token = needsAuth && localStorage.getItem("token");
+  const refresh = token && localStorage.getItem("refresh");
   const isFormData = options.body instanceof FormData;
   const method = options.method || "GET";
   const path = url.replace(API_BASE, "");
@@ -24,13 +77,20 @@ async function http(url, options = {}, asBlob = false) {
     headers["Content-Type"] = "application/json";
   }
 
-  if (token && !AUTH_FREE_PATHS.some((p) => url.includes(p))) {
+  if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
 
   let res;
   try {
     res = await fetch(url, { ...options, headers });
+    if (res.status === 401 && refresh) {
+      const access = await refreshAccess(refresh);
+      if (access) {
+        headers.Authorization = `Bearer ${access}`;
+        res = await fetch(url, { ...options, headers });
+      }
+    }
   } catch (networkError) {
     log.error(`${method} ${path} network failure`, networkError);
     throw networkError;
@@ -48,39 +108,6 @@ async function http(url, options = {}, asBlob = false) {
   }
 
   if (!res.ok) {
-    if (res.status === 401 && !url.includes("/patients/login/") && !url.includes("/patients/register/")) {
-      const refresh = localStorage.getItem("refresh");
-      if (refresh) {
-        try {
-          const refreshResponse = await fetch(`${API_BASE}/api/token/refresh/`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refresh }),
-          });
-          if (refreshResponse.ok) {
-            const refreshData = await refreshResponse.json();
-            localStorage.setItem("token", refreshData.access);
-            if (refreshData.refresh) localStorage.setItem("refresh", refreshData.refresh);
-            headers["Authorization"] = `Bearer ${refreshData.access}`;
-            log.info(`Access token refreshed, retrying ${method} ${path}`);
-            const retry = await fetch(url, { ...options, headers });
-            if (retry.ok && asBlob) return retry.blob();
-            let retryData = null;
-            try {
-              retryData = await retry.json();
-            } catch {
-              retryData = null;
-            }
-            if (retry.ok) return retryData;
-          } else {
-            log.warn(`Token refresh rejected status=${refreshResponse.status}`);
-          }
-        } catch (refreshError) {
-          log.warn("Token refresh failed", refreshError);
-        }
-      }
-    }
-
     log.warn(`${method} ${path} failed status=${res.status}`);
 
     const error = new Error(
@@ -101,6 +128,13 @@ async function http(url, options = {}, asBlob = false) {
 }
 
 export const Api = {
+  logout() {
+    const refresh = localStorage.getItem("refresh");
+    lastRefresh = null;
+    clearSession();
+    if (refresh) revoke(refresh);
+  },
+
   // --- Patient Auth ---
   login(data) {
     return http(`${API_BASE}/patients/login/`, {

@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
-from rest_framework_simplejwt.views import TokenRefreshView
+from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
 from core.health import health_check
 from core.urls import api_root_view
 
@@ -13,6 +13,7 @@ urlpatterns = [
     path('health/', health_check, name='health'),
     path('admin/', admin.site.urls),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
+    path('api/token/blacklist/', TokenBlacklistView.as_view(), name='token-blacklist'),
     path('api/', api_root_view, name='api-root'),
     path('', include('core.urls')),
     path('patients/', include('patients.urls')),
