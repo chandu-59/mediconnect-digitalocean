@@ -41,6 +41,12 @@ Run `python manage.py migrate` in `backend` before using this feature.
 
 See [iOS installation, native builds and sandbox tests](ios/README.md). The login page offers Safari Home Screen instructions and can show a public TestFlight or App Store link.
 
+## Appointment booking
+
+Patients choose a doctor on the dashboard to see the next three available dates and the number of openings on each. The arrows show earlier or later dates. All booking times use India Standard Time (IST).
+
+Start times repeat every 15 minutes from the beginning of each active availability window. For example, 9 AM to 10 AM offers 9:00, 9:15, 9:30 and 9:45 AM. One-day overrides replace the weekly hours for that date. If all overrides on a date are inactive, the doctor is unavailable that day. Past and booked times are hidden. Cancelling a future appointment frees its start time if the doctor is still available.
+
 ## Appointment attachments
 
 On the dashboard, patients can tap **View details** to see the files attached to a booking. Doctors can open files under the patient's name. Images and PDFs open inside MediConnect with zoom controls. For multi-page PDFs, use the arrows to change pages. Password-protected PDFs prompt for the document password. The viewer loads PDF.js and its supporting files from the app itself.

@@ -2,8 +2,8 @@ const { test, expect } = require("@playwright/test");
 const { readFileSync } = require("node:fs");
 
 const password = "local-only-123";
-const phone = (id) => (test.info().project.name.includes("iPad") ? "820000000" : "810000000") + id;
-const names = ["", "River", "Sky", "Ocean", "Forest", "Meadow", "Garden", "Lake"];
+const phone = (id) => String((test.info().project.name.includes("iPad") ? 8200000000 : 8100000000) + id);
+const names = ["", "River", "Sky", "Ocean", "Forest", "Meadow", "Garden", "Lake", "", "", "Rain"];
 const date = "2036-03-03"; // Monday
 const reportName = "Appointment-laboratory-results-" + "1234567890".repeat(5) + ".pdf";
 
@@ -174,6 +174,85 @@ test("native bridge signs in and removes its notification token at logout", asyn
   await expect(page.locator(".install-app")).toHaveCount(0);
 });
 
+test("an expired time disappears and clears the selection while booking", async ({ page }) => {
+  await page.clock.install({ time: new Date(date + "T08:59:00+05:30") });
+  await page.addInitScript(() => {
+    localStorage.user = JSON.stringify({ id: 1, role: "patient" });
+    localStorage.token = "synthetic";
+  });
+  await page.route("**/doctors/", route => route.fulfill({ json: [{ id: 1, first_name: "Test", last_name: "Doctor" }] }));
+  await page.route("**/appointments/", route => route.fulfill({ json: [] }));
+  await page.route("**/notifications/", route => route.fulfill({ json: { notifications: [], unread_count: 0 } }));
+  const slots = [date + "T09:00:00+05:30", date + "T09:15:00+05:30"];
+  let requests = 0;
+  await page.route("**/available-slots/", route => route.fulfill({
+    json: { today: date, days: [{ date, slots: slots.slice(requests++) }], next: null },
+  }));
+  await visit(page, "/dashboard");
+  const form = page.locator(".appointment-form");
+  await form.locator("select").selectOption("1");
+  await form.getByText("9:00 AM").tap();
+  await expect(form.locator("[type=submit]")).toBeEnabled();
+  await page.clock.fastForward(61000);
+  await expect(form.getByText("9:00 AM")).toHaveCount(0);
+  await expect(form.getByText("9:15 AM")).toBeVisible();
+  await expect(form.locator("[type=submit]")).toBeDisabled();
+});
+
+test("patient can recover from a slot taken during booking", async ({ page }) => {
+  async function account(role, number) {
+    const credentials = { phone: number, password };
+    const registration = await page.request.post("/patients/register/", {
+      data: { ...credentials, role, first_name: "Booking", last_name: "Test" },
+    });
+    expect(registration.status()).toBe(201);
+    const login = await page.request.post("/patients/login/", { data: credentials });
+    const { user, access } = await login.json();
+    return { user, headers: { Authorization: "Bearer " + access } };
+  }
+  const doctor = await account("doctor", phone(11));
+  const other = await account("patient", phone(12));
+  const doctorId = doctor.user.doctor_id;
+  await register(page, 10, false);
+  const form = page.locator(".appointment-form");
+  const submit = form.locator("[type=submit]");
+  const select = form.getByLabel("Doctor", { exact: true });
+  await select.selectOption(String(doctorId));
+  await expect(form.getByText(/No open slots/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await select.selectOption("");
+  const schedule = await page.request.post("/availability-overrides/", {
+    headers: doctor.headers, data: { date, start_time: "09:00", end_time: "18:00" },
+  });
+  expect(schedule.status()).toBe(201);
+  await page.route("**/available-slots/", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await select.selectOption(String(doctorId));
+  await form.getByText("Retry").tap();
+  await form.getByText("9:15 AM").tap();
+  await expect(form.getByLabel("Next dates")).toBeHidden();
+  for (const width of [320, 390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 840 });
+    expect(await form.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await form.getByLabel("Reason").fill("Follow-up");
+  await form.locator("#reports").setInputFiles({ name: reportName, mimeType: "application/pdf", buffer: twoPageReport() });
+  const taken = await page.request.post("/appointments/", {
+    headers: other.headers, data: { doctor: doctorId, scheduled_at: date + "T09:15:00+05:30" },
+  });
+  expect(taken.status()).toBe(201);
+  await submit.tap();
+  await expect(form.getByRole("alert")).toContainText("no longer available");
+  await expect(submit).toBeDisabled();
+  await expect(form.getByText("35 slots")).toBeVisible();
+  await expect(form.getByText("9:15 AM")).toHaveCount(0);
+  await form.getByText("9:45 AM").tap();
+  const booked = await save(page, () => submit.tap(), "/appointments/");
+  expect(booked.reason).toBe("Follow-up");
+  expect(booked.attachments[0].name).toBe(reportName);
+  expect(booked.scheduled_at).toBe(date + "T09:45:00+05:30");
+});
+
 test("doctor availability, patient booking, appointment updates, notifications and Medi-Kit", async ({ page: doctor, browser }, info) => {
   const user = await register(doctor, 1, true);
   await visit(doctor, "/doctor/availability");
@@ -188,7 +267,24 @@ test("doctor availability, patient booking, appointment updates, notifications a
       ? route.continue() : route.abort());
     const profile = await register(patient, 2, false);
     await patient.locator("[name=doctor]").selectOption(String(user.doctor_id));
-    await patient.locator("[name=scheduled_at]").fill(date + "T10:30");
+    const dates = patient.getByRole("group", { name: "Available dates" });
+    const times = patient.getByRole("group", { name: "Available times" });
+    const submit = patient.locator(".appointment-form [type=submit]");
+    await expect(patient.locator("input[type=datetime-local]")).toHaveCount(0);
+    await expect(submit).toBeDisabled();
+    await expect(dates.getByRole("button", { name: /Monday/ })).toHaveCount(3);
+    const nextMonday = dates.getByRole("button").nth(1);
+    const dayLabel = await nextMonday.getAttribute("aria-label");
+    await nextMonday.tap();
+    await times.getByText("10:30 AM").tap();
+    await expect(submit).toBeEnabled();
+    await patient.getByLabel("Next dates").tap();
+    await expect(submit).toBeDisabled();
+    await expect(nextMonday).not.toHaveAttribute("aria-label", dayLabel);
+    await patient.getByLabel("Previous dates").tap();
+    await expect(nextMonday).toHaveAttribute("aria-label", dayLabel);
+    await nextMonday.tap();
+    await times.getByText("10:30 AM").tap();
     await patient.locator("[name=reason]").fill("Sandbox visit");
     const upload = patient.locator("#reports");
     await upload.setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
@@ -200,6 +296,8 @@ test("doctor availability, patient booking, appointment updates, notifications a
       { name: "photo.jpg", mimeType: "image/jpeg", buffer: readFileSync("../../frontend/src/styles/assets/logo.jpg") },
     ]);
     const appointment = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
+    expect(appointment.scheduled_at).toMatch(/T10:30:00\+05:30$/);
+    await expect(dates).toBeHidden();
     await expect(patient.locator(".whatsapp-btn")).toHaveAttribute("href", new RegExp("^https://wa.me/" + phone(1)));
     await expect(patient.locator(".appointment-details-button")).toContainText("3 files");
     await patient.getByText("View details").tap();
@@ -277,7 +375,10 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await save(patient, () => patient.getByText("Request renewal").tap(), "/medi-kit/");
     await visit(patient, "/dashboard");
     await patient.locator("[name=doctor]").selectOption(String(user.doctor_id));
-    await patient.locator("[name=scheduled_at]").fill(date + "T14:30");
+    await nextMonday.tap();
+    await expect(times.getByText("10:30 AM")).toHaveCount(0);
+    await times.getByText("Afternoon").tap();
+    await times.getByText("2:30 PM", { exact: true }).tap();
     await patient.locator("[name=reason]").fill("Reschedule test");
     const second = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
     await visit(doctor, "/dashboard");
@@ -285,7 +386,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     const secondUrl = "/appointments/" + second.id + "/";
     const moved = await save(doctor, async () => {
       await time.focus();
-      await time.fill(date + "T15:00");
+      await time.fill(second.scheduled_at.slice(0, 10) + "T15:00");
       await time.blur();
     }, secondUrl, "PUT");
     expect(moved.status).toBe("rescheduled");

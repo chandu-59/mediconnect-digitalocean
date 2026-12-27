@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 
+from .booking import slot_starts
 from .models import (
     Doctor,
     Availability,
@@ -61,6 +62,10 @@ class MediKitProvisionSerializer(MediKitFulfillmentSerializer):
 # =========================
 # Availability
 # =========================
+class AvailableSlotsQuerySerializer(serializers.Serializer):
+    start = serializers.DateField(required=False)
+
+
 class AvailabilitySerializer(serializers.ModelSerializer):
     doctor_name = serializers.CharField(
         source="doctor.__str__",
@@ -229,29 +234,20 @@ class AppointmentSerializer(serializers.ModelSerializer):
             return attrs
 
         local_dt = timezone.localtime(scheduled_at)
-        local_date = local_dt.date()
-        weekday = local_dt.weekday()
-        slot_time = local_dt.time().replace(second=0, microsecond=0)
+        windows = list(doctor.day_availability_overrides.filter(date=local_dt.date()))
+        if not windows:
+            windows = doctor.availabilities.filter(weekday=local_dt.weekday())
 
-        day_override_qs = DayAvailabilityOverride.objects.filter(
-            doctor=doctor,
-            date=local_date,
-        )
-
-        if day_override_qs.exists():
-            is_available = day_override_qs.filter(
-                is_active=True,
-                start_time__lte=slot_time,
-                end_time__gte=slot_time,
-            ).exists()
+        request = self.context.get("request")
+        if not self.instance and request and request.user.role == "patient":
+            is_available = doctor.is_active and scheduled_at in slot_starts(local_dt.date(), windows)
         else:
-            is_available = Availability.objects.filter(
-                doctor=doctor,
-                is_active=True,
-                weekday=weekday,
-                start_time__lte=slot_time,
-                end_time__gte=slot_time,
-            ).exists()
+            # Doctors can still manage existing bookings and reschedule within working hours.
+            slot_time = local_dt.time().replace(second=0, microsecond=0)
+            is_available = any(
+                window.is_active and window.start_time <= slot_time <= window.end_time
+                for window in windows
+            )
 
         if not is_available:
             raise serializers.ValidationError(
@@ -263,14 +259,21 @@ class AppointmentSerializer(serializers.ModelSerializer):
                 }
             )
 
-        overlapping = Appointment.objects.filter(
-            doctor=doctor,
-            scheduled_at=scheduled_at,
-        ).exclude(status="cancelled")
+        if self.instance:
+            self.check_conflict(doctor, scheduled_at)
+        return attrs
 
+    def create(self, validated_data):
+        # perform_create is atomic. Serialize competing bookings before checking the start.
+        doctor_id = validated_data.get("doctor_id") or validated_data["doctor"].pk
+        doctor = Doctor.objects.select_for_update().get(pk=doctor_id)
+        self.check_conflict(doctor, validated_data["scheduled_at"])
+        return super().create(validated_data)
+
+    def check_conflict(self, doctor, scheduled_at):
+        overlapping = doctor.appointments.filter(scheduled_at=scheduled_at).exclude(status="cancelled")
         if self.instance:
             overlapping = overlapping.exclude(pk=self.instance.pk)
-
         if overlapping.exists():
             raise serializers.ValidationError(
                 {
@@ -280,8 +283,6 @@ class AppointmentSerializer(serializers.ModelSerializer):
                     )
                 }
             )
-
-        return attrs
 
 
 # =========================

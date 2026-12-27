@@ -1,182 +1,127 @@
-import React, { useEffect, useState } from 'react'
-import { Api } from '../api/api'
-import { useAuth } from '../contexts/AuthContext'
+import React, { useEffect, useState } from "react";
+import { Api } from "../api/api";
+import { useAuth } from "../contexts/AuthContext";
+import AppointmentSlots from "./AppointmentSlots";
 
-export default function AppointmentForm({ onCreated }){
-  const [doctors, setDoctors] = useState([])
-  const [form, setForm] = useState({ patient:'', doctor:'', scheduled_at:'', reason:'' })
-  const [submitError, setSubmitError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const onChange = e => setForm({ ...form, [e.target.name]: e.target.value })
+const bookingTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
+});
+
+export default function AppointmentForm({ onCreated }) {
   const { user } = useAuth();
+  const [doctors, setDoctors] = useState([]);
+  const [doctorError, setDoctorError] = useState(false);
+  const [doctor, setDoctor] = useState("");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [reason, setReason] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [submitError, setSubmitError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    Api.listDoctors().then(setDoctors)
-  }, [])
-
-  const selectedDoctor = doctors.find((d) => Number(d.id) === Number(form.doctor))
-
-  const availabilityText = (selectedDoctor?.availabilities || [])
-    .filter((a) => a.is_active)
-    .map((a) => `${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][a.weekday]} ${a.start_time?.slice(0, 5)}-${a.end_time?.slice(0, 5)}`)
-    .join(", ")
-
-  function isWithinDoctorAvailability() {
-    if (!selectedDoctor || !form.scheduled_at) return true
-
-    const toHM = (value) => (value ? value.slice(0, 5) : "")
-    const dt = new Date(form.scheduled_at)
-    if (Number.isNaN(dt.getTime())) return false
-
-    const weekday = (dt.getDay() + 6) % 7
-    const current = dt.toTimeString().slice(0, 5)
-    const localDate = form.scheduled_at.split("T")[0]
-
-    const overridesForDate = (selectedDoctor.day_availability_overrides || []).filter(
-      (o) => o.date === localDate
-    )
-
-    if (overridesForDate.length > 0) {
-      return overridesForDate.some(
-        (o) => o.is_active && toHM(o.start_time) <= current && toHM(o.end_time) >= current
-      )
-    }
-
-    const weeklySlots = (selectedDoctor.availabilities || []).filter((a) => a.is_active)
-    return weeklySlots.some(
-      (a) => Number(a.weekday) === weekday && toHM(a.start_time) <= current && toHM(a.end_time) >= current
-    )
+  function loadDoctors() {
+    setDoctorError(false);
+    Api.listDoctors().then(setDoctors).catch(() => setDoctorError(true));
   }
 
-  async function onSubmit(e){
-    e.preventDefault()
-    setSubmitError('')
+  useEffect(loadDoctors, []);
 
+  function selectTime(value, message = "") {
+    setScheduledAt(value);
+    setSubmitError(message);
+  }
+
+  function refreshSlots(message) {
+    selectTime("", message);
+    setRevision(n => n + 1);
+  }
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (submitting || !doctor || !scheduledAt) return;
+    if (Date.parse(scheduledAt) <= Date.now()) {
+      refreshSlots("That time has passed. Choose another slot.");
+      return;
+    }
+    const element = e.currentTarget;
+    const files = element.elements.attachments.files;
+    if (files.length > 3 || Array.from(files).some(file => file.size > 5 * 1024 * 1024)) {
+      setSubmitError("Choose up to 3 files, each 5 MB or smaller.");
+      return;
+    }
+
+    setSubmitError("");
+    setSubmitting(true);
     try {
-      setSubmitting(true)
-      const element = e.currentTarget
-      const files = element.elements.attachments.files
-      if (files.length > 3 || Array.from(files).some(file => file.size > 5 * 1024 * 1024)) {
-        setSubmitError('Choose up to 3 files, each 5 MB or smaller.')
-        return
-      }
-      const payload = new FormData()
-      payload.append('patient', user.id)
-      payload.append('doctor', form.doctor)
-      payload.append('scheduled_at', form.scheduled_at)
-      payload.append('reason', form.reason)
-      for (const file of files) payload.append('attachments', file)
-      const created = await Api.createAppt(payload)
-      element.elements.attachments.value = ""
-      onCreated?.(created)
-      setForm({ patient:'', doctor:'', scheduled_at:'', reason:'' })
+      const payload = new FormData();
+      payload.append("patient", user.id);
+      payload.append("doctor", doctor);
+      payload.append("scheduled_at", scheduledAt);
+      payload.append("reason", reason);
+      for (const file of files) payload.append("attachments", file);
+      const created = await Api.createAppt(payload);
+      element.elements.attachments.value = "";
+      setDoctor("");
+      setScheduledAt("");
+      setReason("");
+      onCreated?.(created);
     } catch (err) {
-      setSubmitError(
-        err?.data?.attachments?.[0] ||
-        err?.data?.scheduled_at?.[0] ||
-        err?.data?.non_field_errors?.[0] ||
-        err?.message ||
-        "Failed to create appointment."
-      )
-    } finally {
-      setSubmitting(false)
-    }
-  }
-function getMinDateTime(selected) {
-  const now = new Date()
-  const offset = now.getTimezoneOffset()
-  const localNow = new Date(now.getTime() - offset * 60000)
-
-  // Always block past dates by default
-  let min = localNow
-
-  if (selected) {
-    const selectedDate = new Date(selected)
-
-    // ✅ guard against invalid date
-    if (!isNaN(selectedDate.getTime())) {
-      const isToday =
-        selectedDate.toDateString() === localNow.toDateString()
-
-      if (!isToday) {
-        selectedDate.setHours(0, 0, 0, 0)
-        min = selectedDate
+      if (err.data?.scheduled_at) {
+        refreshSlots("That time is no longer available. Please choose another slot.");
+      } else {
+        setSubmitError(err.data?.attachments?.[0] || err.data?.non_field_errors?.[0] ||
+          err.message || "Failed to create appointment.");
       }
+    } finally {
+      setSubmitting(false);
     }
   }
-
-  return min.toISOString().slice(0, 16)
-}
-const isPast =
-  form.scheduled_at &&
-  new Date(form.scheduled_at) < new Date()
-const violatesAvailability =
-  form.doctor && form.scheduled_at && !isWithinDoctorAvailability()
 
   return (
-    <div className="appointment-form-wrap">
     <form onSubmit={onSubmit} className="appointment-form">
-{/* all are required fields */}
       <div>
-        <label className="label">Doctor</label>
+        <label className="label" htmlFor="booking-doctor">Doctor</label>
         <select
           name="doctor"
-          className="input"
-          value={form.doctor}
-          onChange={onChange}
+          id="booking-doctor"
+          value={doctor}
+          onChange={event => {
+            setDoctor(event.target.value);
+            selectTime("");
+          }}
+          disabled={submitting}
           required
         >
           <option value="">Select doctor</option>
-          {doctors.map((d) => (
+          {doctors.map(d => (
             <option key={d.id} value={d.id}>
               Dr. {d.first_name} {d.last_name} ({d.speciality || "General"})
             </option>
           ))}
         </select>
+        {doctorError && (
+          <p role="alert">Couldn’t load doctors. <button type="button" onClick={loadDoctors}>Retry</button></p>
+        )}
       </div>
 
-      {selectedDoctor && (
-        <p className="help-text" style={{ marginTop: 6 }}>
-          Available: {availabilityText || "No active availability configured"}
-        </p>
+      {doctor ? (
+        <AppointmentSlots key={doctor} doctor={doctor} value={scheduledAt}
+          onChange={selectTime} disabled={submitting} revision={revision} />
+      ) : (
+        <p className="booking-hint">Choose a doctor to see available dates and times.</p>
       )}
 
       <div>
-        <label className="label">Scheduled at</label>
-        <input
-          className="input"
-          type="datetime-local"
-          name="scheduled_at"
-          value={form.scheduled_at}
-          onChange={onChange}
-          min={getMinDateTime(form.scheduled_at)}
-          required
-        />
-      </div>
-      {isPast && (
-        <p style={{ color: 'red', fontSize: '14px', marginTop: '4px' }}>
-          Please select the current time or a future time.
-        </p>
-      )}
-      {violatesAvailability && !isPast && (
-        <p style={{ color: 'red', fontSize: '14px', marginTop: '4px' }}>
-          Selected time looks unavailable for this doctor.
-        </p>
-      )}
-     
-      <div>
-        <label className="label">Reason</label>
+        <label className="label" htmlFor="booking-reason">Reason</label>
         <textarea
           className="input"
+          id="booking-reason"
           name="reason"
-          value={form.reason}
-          onChange={onChange}
+          value={reason}
+          onChange={event => setReason(event.target.value)}
+          disabled={submitting}
           required
         />
       </div>
-
-      {/* attachments for prescriptions and reports */}
-
       <div>
         <label className="label" htmlFor="reports">Attachments (optional)</label>
         <input
@@ -192,13 +137,15 @@ const violatesAvailability =
         <small id="report-help">Up to 3 PDF, JPEG or PNG files, 5 MB each. Shared with your doctor.</small>
       </div>
 
-      <button className="btn-primary" type="submit" disabled={submitting || isPast}>
-        {submitting ? "Creating..." : "Create Appointment"}
-      </button>
-      {submitError && (
-        <p role="alert" style={{ color: 'red', fontSize: '14px', marginTop: '8px' }}>{submitError}</p>
+      {submitError && <p role="alert">{submitError}</p>}
+      {scheduledAt && (
+        <p role="status" className="booking-summary">
+          {bookingTime.format(new Date(scheduledAt))} IST
+        </p>
       )}
+      <button className="btn btn-primary" type="submit" disabled={submitting || !scheduledAt}>
+        {submitting ? "Booking…" : "Book appointment"}
+      </button>
     </form>
-  </div>
-  )
+  );
 }

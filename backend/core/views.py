@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from patients.models import User as Patient
 
+from .booking import available_slots
 from .models import (
     Doctor,
     Availability,
@@ -33,6 +34,7 @@ from .models import (
 
 from .serializers import (
     DoctorSerializer,
+    AvailableSlotsQuerySerializer,
     AvailabilitySerializer,
     DayAvailabilityOverrideSerializer,
     AppointmentSerializer,
@@ -272,10 +274,18 @@ class DoctorViewSet(AuditLogMixin, viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
             return [AllowAny()]
+        if self.action == "available_slots":
+            return [IsAuthenticated(), IsPatient()]
         return [IsAuthenticated(), IsDoctor()]
 
-    def get_queryset(self):
-        return super().get_queryset()
+    @action(detail=True, methods=["get"], url_path="available-slots")
+    def available_slots(self, request, pk=None):
+        query = AvailableSlotsQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        return Response(
+            available_slots(self.get_object(), **query.validated_data),
+            headers={"Cache-Control": "private, no-store"},
+        )
 
 # =========================
 # Availability

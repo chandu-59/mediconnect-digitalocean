@@ -1,0 +1,198 @@
+.appointment-form .booking-hint,
+.appointment-form #report-help,
+.appointment-slots {
+  color: var(--gray-600);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.appointment-form #report-help {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+
+.appointment-form [role="alert"] {
+  color: var(--danger-red-dark);
+  font-size: 0.9rem;
+}
+
+.appointment-form [role="alert"] button {
+  padding: 6px;
+  background: transparent;
+  color: var(--primary-blue-dark);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  border: none;
+}
+
+.appointment-form textarea.input {
+  display: block;
+  min-height: 76px;
+}
+
+.booking-summary {
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--primary-blue-dark);
+  margin-bottom: -8px;
+}
+
+.appointment-slots {
+  min-width: 0;
+  border: 0;
+}
+
+.slot-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 0.8rem;
+  margin-bottom: 8px;
+}
+
+.slot-heading .label {
+  margin: 0;
+}
+
+.slot-nav,
+.slot-periods {
+  display: flex;
+  gap: 6px;
+}
+
+.appointment-slots button {
+  color: var(--gray-700);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 10px;
+  border: 1px solid var(--gray-300);
+  background: white;
+  min-height: 44px;
+  font-weight: 500;
+}
+
+.slot-nav button {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  width: 38px;
+}
+
+.slot-nav svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.appointment-slots button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.slot-dates,
+.slot-times {
+  display: grid;
+  gap: 8px;
+}
+
+.slot-dates {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-bottom: 18px;
+}
+
+.slot-dates button {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  font-size: 0.8125rem;
+}
+
+.slot-dates button:only-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+}
+
+.slot-dates strong {
+  font-size: 1rem;
+  color: var(--gray-900);
+}
+
+.slot-dates button:not(:only-child) small {
+  display: block;
+}
+
+.slot-dates span {
+  color: #047857;
+  font-size: 0.75rem;
+}
+
+.slot-dates button[aria-pressed="true"] {
+  border-color: var(--primary-blue);
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px var(--primary-blue);
+}
+
+.slot-dates button[aria-pressed="true"],
+.slot-dates button[aria-pressed="true"] strong {
+  color: var(--primary-blue-dark);
+}
+
+.slot-periods {
+  margin-bottom: 10px;
+  background: var(--gray-100);
+  padding: 4px;
+  gap: 2px;
+  border-radius: 12px;
+}
+
+.slot-periods button {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  font-size: 0.8125rem;
+  min-height: 36px;
+}
+
+.slot-periods button[aria-pressed="true"] {
+  background: var(--white);
+  color: var(--primary-blue-dark);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.slot-times {
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.slot-times button {
+  color: var(--primary-blue-dark);
+  border-color: #bfdbfe;
+  font-weight: 600;
+}
+
+.slot-times button[aria-pressed="true"] {
+  background: var(--primary-blue);
+  border-color: var(--primary-blue);
+  color: var(--white);
+}
+
+@media (hover: hover) {
+  .appointment-slots button:enabled:hover:not([aria-pressed="true"]) {
+    background: #eff6ff;
+    border-color: var(--primary-blue);
+    color: var(--primary-blue-dark);
+  }
+}

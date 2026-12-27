@@ -152,6 +152,10 @@ export const Api = {
   listDoctorbyId(id) {
     return http(`${API_BASE}/doctors/${id}/`);
   },
+  availableSlots(doctorId, start) {
+    const query = start ? `?start=${encodeURIComponent(start)}` : "";
+    return http(`${API_BASE}/doctors/${doctorId}/available-slots/${query}`, { cache: "no-store" });
+  },
   createDoctor(data) {
     return http(`${API_BASE}/doctors/`, {
       method: "POST",

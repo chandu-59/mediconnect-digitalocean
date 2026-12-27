@@ -4,12 +4,15 @@ from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 from django.utils import timezone
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from patients.models import User
-from .models import Appointment, Availability, CaseSheet, ChiefComplaint, DeviceToken, Doctor, MediKit
+from .models import (
+    Appointment, Availability, CaseSheet, ChiefComplaint, DayAvailabilityOverride,
+    DeviceToken, Doctor, MediKit,
+)
 from .notifications import notify
 from .push import send_to_user
 from .serializers import (
@@ -75,6 +78,104 @@ class SmokeTest(TestCase):
         resp = client.get('/doctors/')
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(len(resp.json()) >= 1)
+
+
+class BookingSlotTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.doctor = Doctor.objects.create(first_name="A", last_name="Doctor", phone="1")
+        self.patient = User.objects.create_user(phone="101", role="patient")
+        self.other = User.objects.create_user(phone="102", role="patient")
+        self.client.force_authenticate(self.patient)
+        self.url = f"/doctors/{self.doctor.pk}/available-slots/"
+        # Monday morning in the clinic's time zone.
+        self.now = timezone.make_aware(datetime(2036, 3, 3, 9, 7))
+        self.today = self.now.date()
+        clock = patch("django.utils.timezone.now", return_value=self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def test_only_future_free_starts_and_no_patient_information(self):
+        for start in (time(9), time(9, 15)):
+            Availability.objects.create(
+                doctor=self.doctor, weekday=0, start_time=start, end_time=time(10)
+            )
+        Availability.objects.create(
+            doctor=self.doctor, weekday=0, start_time=time(17), end_time=time(18), is_active=False
+        )
+        for minute, status in [(15, "approved"), (30, "cancelled")]:
+            Appointment.objects.create(
+                doctor=self.doctor, patient=self.other, scheduled_at=self.now.replace(minute=minute),
+                status=status, reason="Private",
+            )
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(response.json()["days"][0], {
+            "date": "2036-03-03",
+            "slots": ["2036-03-03T09:30:00+05:30", "2036-03-03T09:45:00+05:30"],
+        })
+
+    def test_closed_overridden_and_fully_booked_days_are_skipped_when_paging(self):
+        Availability.objects.create(
+            doctor=self.doctor, weekday=0, start_time=time(10), end_time=time(10, 15)
+        )
+        for weeks in (0, 1):
+            DayAvailabilityOverride.objects.create(
+                doctor=self.doctor, date=self.today + timedelta(weeks=weeks),
+                start_time=time(14, 5), end_time=time(14, 35), is_active=weeks == 1,
+            )
+        Appointment.objects.create(
+            doctor=self.doctor, patient=self.other,
+            scheduled_at=self.now.replace(hour=10, minute=0) + timedelta(weeks=2),
+        )
+        page = self.client.get(self.url).json()
+        self.assertEqual([day["date"] for day in page["days"]],
+                         ["2036-03-10", "2036-03-24", "2036-03-31"])
+        self.assertEqual(page["days"][0]["slots"],
+                         ["2036-03-10T14:05:00+05:30", "2036-03-10T14:20:00+05:30"])
+        self.assertEqual(page["next"], "2036-04-07")
+        following = self.client.get(self.url, {"start": page["next"]}).json()
+        self.assertEqual(following["days"][0]["date"], page["next"])
+
+    def test_one_off_opening_and_booking_conflict(self):
+        self.assertEqual(self.client.get(self.url).json()["days"], [])
+        day = self.today + timedelta(days=100)
+        DayAvailabilityOverride.objects.create(
+            doctor=self.doctor, date=day, start_time=time(11), end_time=time(11, 15)
+        )
+        page = self.client.get(self.url).json()
+        self.assertIsNone(page["next"])
+        slot = page["days"][0]["slots"][0]
+        payload = {"doctor": self.doctor.pk, "scheduled_at": slot}
+        self.assertEqual(self.client.post("/appointments/", payload).status_code, 201)
+        self.client.force_authenticate(self.other)
+        conflict = self.client.post("/appointments/", payload)
+        self.assertEqual(conflict.status_code, 400)
+        self.assertIn("scheduled_at", conflict.data)
+        self.assertEqual(self.client.get(self.url).json()["days"], [])
+        self.assertEqual(Appointment.objects.count(), 1)
+
+    def test_booking_rechecks_slot_after_hours_change(self):
+        Availability.objects.create(
+            doctor=self.doctor, weekday=0, start_time=time(10), end_time=time(11)
+        )
+        slot = self.client.get(self.url).json()["days"][0]["slots"][0]
+        DayAvailabilityOverride.objects.create(
+            doctor=self.doctor, date=self.today, start_time=time(9), end_time=time(10)
+        )
+        for value in (slot, self.now.replace(minute=31).isoformat()):
+            response = self.client.post("/appointments/", {"doctor": self.doctor.pk, "scheduled_at": value})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("scheduled_at", response.data)
+        self.assertFalse(Appointment.objects.exists())
+
+    def test_slots_require_patient_and_active_doctor_and_valid_start(self):
+        self.assertEqual(APIClient().get(self.url).status_code, 401)
+        self.assertEqual(self.client.get(self.url, {"start": "bad"}).status_code, 400)
+        self.doctor.is_active = False
+        self.doctor.save()
+        self.assertEqual(self.client.get(self.url).status_code, 404)
 
 
 class AppointmentCodeTests(TestCase):

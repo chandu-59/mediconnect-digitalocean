@@ -3,7 +3,7 @@
 /* ===== Page Grid ===== */
 .appointments-page {
   display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(0, 2.5fr);
+  grid-template-columns: minmax(348px, 1fr) minmax(0, 2.35fr);
   gap: 24px;
   flex: 1;
   margin: 0 auto;
@@ -30,8 +30,6 @@
   box-shadow: var(--shadow-md);
   border: 1px solid rgba(37, 99, 235, 0.08);
   transition: all 0.3s ease;
-  position: sticky;
-  top: 90px;
   height: fit-content;
 }
 
@@ -654,11 +652,6 @@
 @media (max-width: 1024px) {
   .appointments-page {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .form-container {
-    position: relative;
-    top: 0;
   }
 }
 
