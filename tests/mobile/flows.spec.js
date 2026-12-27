@@ -126,6 +126,39 @@ test("Safari install, icons, standalone mode and native app suppression", async 
   await expect(page.locator(".install-app")).toHaveCount(0);
 });
 
+for (const [role, id] of [["doctor", 9], ["patient", 0]]) {
+  test(`Android WebView can finish ${role} login across a deployment`, async ({ page }) => {
+    const registration = await page.request.post("/patients/register/", {
+      data: { role, first_name: "Update", last_name: "Test", phone: phone(id), password },
+    });
+    expect(registration.status()).toBe(201);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 14; wv)" });
+      window.mediconnectApp = { postMessage() {} };
+    });
+    await visit(page, role === "doctor" ? "/doctor-login" : "/");
+
+    // The WebView still has the login page, but the server replaced its assets.
+    const assets = /\/static\/assets\/.*\.(js|css)$/;
+    await page.route(assets, route => route.fulfill({ status: 404 }));
+    await login(page, id);
+    await expect(page).toHaveURL(/dashboard$/);
+    await expect(page.locator(".appointments-table")).toBeVisible();
+    await expect(page.locator(".appt-toolbar")).toContainText(
+      role === "doctor" ? "Patient Appointments" : "My Appointments"
+    );
+
+    // A later, on-demand page should offer recovery without losing the session.
+    await page.locator(".menu-toggle").tap();
+    await page.getByRole("link", { name: "Medi-Kit", exact: true }).tap();
+    const reload = page.getByRole("button", { name: "Reload", exact: true });
+    await expect(reload).toBeVisible();
+    await page.unroute(assets);
+    await reload.tap();
+    await expect(page.locator(".medi-kit-page")).toBeVisible();
+  });
+}
+
 test("native bridge signs in and removes its notification token at logout", async ({ page }) => {
   await page.addInitScript(() => {
     window.mediconnectApp = { postMessage(value) {
@@ -198,6 +231,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     const endpoint = "/appointments/" + appointment.id + "/";
     const approved = await save(doctor, () => doctor.getByTitle("Approve appointment").tap(), endpoint, "PUT");
     expect(approved.status).toBe("approved");
+    await expect(doctor.locator(".appointments-table .badge.approved")).toBeVisible();
     await visit(doctor, "/patients/case-sheets/new");
     await doctor.getByPlaceholder("Patient ID").fill(String(profile.id));
     await doctor.getByText("Scribble", { exact: true }).tap();

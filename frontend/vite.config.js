@@ -10,7 +10,7 @@ const pdfAssets = {
   apply: 'build',
   writeBundle({ dir }) {
     for (const name of ['cmaps', 'standard_fonts', 'iccs', 'wasm', 'LICENSE']) {
-      cpSync(join('node_modules/pdfjs-dist', name), join(dir, 'pdfjs', name), { recursive: true })
+      cpSync(new URL(`./node_modules/pdfjs-dist/${name}`, import.meta.url), join(dir, 'pdfjs', name), { recursive: true })
     }
   },
 }

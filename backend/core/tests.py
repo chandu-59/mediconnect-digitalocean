@@ -39,11 +39,12 @@ class PublicRouteTests(SimpleTestCase):
             }
 
             with override_settings(TEMPLATES=templates):
-                for path in ('/', '/doctors', '/dashboard', '/patients/1/complaint', '/my-medi-kit'):
+                for path in ('/', '/doctor-login', '/doctors', '/dashboard', '/patients/1/complaint', '/my-medi-kit'):
                     with self.subTest(path=path):
                         response = self.client.get(path)
                         self.assertEqual(response.status_code, 200)
                         self.assertContains(response, '<div id="root"></div>')
+                        self.assertIn('no-store', response['Cache-Control'])
 
     def test_health_check_is_public_and_returns_ok(self):
         response = self.client.get('/health/')

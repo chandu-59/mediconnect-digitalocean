@@ -3,9 +3,10 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-d
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import LoginPage from "./pages/Login";
 import PrivateRoute from "./components/PrivateRoute";
+import Dashboard from "./pages/Dashboard";
 
-// Every page except authentication screens is split into its own chunk so the first screen loads fast.
-const Dashboard = lazy(() => import("./pages/Dashboard"));
+// Keep sign-in and its destination in one build, even if an update happens
+// while the Android WebView is in the background. Other routes load on demand.
 const DoctorsPage = lazy(() => import("./pages/DoctorsPage"));
 const Unauthorized = lazy(() => import("./pages/Unauthorized"));
 const PatientsPage = lazy(() => import("./pages/PatientsPage"));
