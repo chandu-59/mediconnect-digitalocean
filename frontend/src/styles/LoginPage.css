@@ -29,6 +29,7 @@
 }
 
 .login-card {
+  z-index: 2;
   width: min(100%, 440px);
   min-width: 0;
   padding: clamp(20px, 5vw, 38px);
@@ -41,22 +42,11 @@
 
 .login-brand {
   display: flex;
-  gap: 9px;
+  gap: 5px;
   align-items: center;
   font-size: 1.1rem;
   font-weight: 700;
   color: #1747ac;
-}
-
-.login-brand span {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #087e77;
-  color: white;
-  font: bold 28px/1 Arial, sans-serif;
 }
 
 .login-card h1 {

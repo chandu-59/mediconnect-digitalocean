@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import InstallAppButton from "../components/InstallAppButton";
 import DownloadAppButton from "../components/DownloadAppButton";
+import logo from "../styles/assets/mediconnect.png";
 import "../styles/LoginPage.css";
 
 function errorMessage(error) {
@@ -55,7 +56,10 @@ export default function LoginPage({ doctor = false, register = false }) {
   return (
     <main className="login-page">
       <section className="login-card">
-        <div className="login-brand"><span aria-hidden="true">+</span>MediConnect</div>
+        <div className="login-brand">
+          <img src={logo} alt="" width="44" height="44" />
+          MediConnect
+        </div>
         <h1>{register ? "Create your account" : "Welcome back"}</h1>
         <nav aria-label="Account type" className="role-selector">
           <NavLink end to={register ? "/signup" : "/"}>Patient</NavLink>
