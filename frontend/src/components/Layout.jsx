@@ -56,7 +56,7 @@ export function AppShell() {
       <div className="header-bar" role="banner">
         <Link to="/dashboard" className="brand">
           <span className="brand-logo" aria-hidden="true" />
-          <span className="welcome-text">Welcome, {user?.name || "User"}</span>
+          <span className="welcome-text">Welcome, {user.role === "doctor" ? "Dr. " : ""}{user?.name || "User"}</span>
         </Link>
 
         <div className="header-actions">
