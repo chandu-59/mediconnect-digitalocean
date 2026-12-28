@@ -42,8 +42,8 @@ export default function MediKitPopup({ onClose }) {
         <div className="medi-kit-popup-hero">
           <span className="medi-kit-popup-icon" aria-hidden="true">💊</span>
           <div>
-            <h4>Your Medi-Kits</h4>
-            <p>Track the kits your doctors have requested or provided for you.</p>
+            <h4 style={{ color: "#dcfce7" }}>Your Medi-Kits</h4>
+            <p style={{color: "#dbeafe"}}>Track the kits your doctors have requested or provided for you.</p>
           </div>
         </div>
 
