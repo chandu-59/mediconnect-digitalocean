@@ -142,11 +142,31 @@ export default function NotificationCenter() {
 
   useEffect(() => {
     if (!userId) return undefined;
-    refresh();
-    const timer = setInterval(refresh, POLL_INTERVAL_MS);
+    let timer;
+    let disposed = false;
+    let polling = false;
+    async function poll() {
+      clearTimeout(timer);
+      if (disposed || polling || document.hidden || !navigator.onLine) return;
+      polling = true;
+      await refresh();
+      polling = false;
+      if (!disposed && !document.hidden && navigator.onLine) {
+        timer = setTimeout(poll, POLL_INTERVAL_MS);
+      }
+    }
+
+    poll();
+    document.addEventListener("visibilitychange", poll);
+    window.addEventListener("online", poll);
+    window.addEventListener("offline", poll);
     return () => {
+      disposed = true;
       requestId.current++;
-      clearInterval(timer);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("online", poll);
+      window.removeEventListener("offline", poll);
     };
   }, [userId, refresh]);
 

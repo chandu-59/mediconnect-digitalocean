@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Api } from "../api/api";
+import PatientPicker from "../components/PatientPicker";
 import Layout from "../components/Layout";
 import { useAuth } from "../contexts/AuthContext";
 import { createLogger } from "../utils/logger";
@@ -14,9 +15,9 @@ export default function MediKitPage() {
   const isDoctor = user?.role === "doctor";
   const [kits, setKits] = useState([]);
   const [doctors, setDoctors] = useState([]);
-  const [patients, setPatients] = useState([]);
+  const [patient, setPatient] = useState(null);
   const [doctorId, setDoctorId] = useState("");
-  const [newKit, setNewKit] = useState({ patientId: "", medication_details: "" });
+  const [details, setDetails] = useState("");
   const [medications, setMedications] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -28,10 +29,9 @@ export default function MediKitPage() {
     async function load() {
       try {
         if (isDoctor) {
-          const [kitList, patientList] = await Promise.all([Api.listMediKits(), Api.listPatients()]);
+          const kitList = await Api.listMediKits();
           if (!active) return;
           setKits(kitList);
-          setPatients(patientList);
         } else {
           const data = await Api.getMediKit();
           if (!active) return;
@@ -55,10 +55,8 @@ export default function MediKitPage() {
     setSuccess("");
     setSaving(true);
     try {
-      await Api.requestMediKit({ doctor_id: Number(requestDoctorId) });
-      const data = await Api.getMediKit();
-      setKits(data.kits);
-      setDoctors(data.doctors);
+      const requested = await Api.requestMediKit({ doctor_id: Number(requestDoctorId) });
+      setKits(previous => [requested, ...previous.filter(item => item.id !== requested.id)]);
       setDoctorId("");
       setSuccess("Your request has been sent to your doctor.");
     } catch (err) {
@@ -71,13 +69,15 @@ export default function MediKitPage() {
 
   async function provideKit(event) {
     event.preventDefault();
+    if (!patient || saving) return;
     setError("");
     setSuccess("");
     setSaving(true);
     try {
-      await Api.provideMediKit({ patient_id: Number(newKit.patientId), medication_details: newKit.medication_details });
-      setKits(await Api.listMediKits());
-      setNewKit({ patientId: "", medication_details: "" });
+      const provided = await Api.provideMediKit({ patient_id: patient.id, medication_details: details });
+      setKits(previous => [...previous.filter(item => item.id !== provided.id), provided]);
+      setPatient(null);
+      setDetails("");
       setSuccess("Medi-Kit provided and added to your tracker.");
     } catch (err) {
       log.error("Failed to provide Medi-Kit", err);
@@ -116,14 +116,14 @@ export default function MediKitPage() {
             <section className="medi-kit-card">
               <h3>Provide a Medi-Kit</h3>
               <form onSubmit={provideKit}>
-                <label htmlFor="new-kit-patient">Patient</label>
-                <select id="new-kit-patient" required value={newKit.patientId} onChange={(event) => setNewKit((previous) => ({ ...previous, patientId: event.target.value }))}>
-                  <option value="">Select patient</option>
-                  {patients.map((patient) => <option value={patient.id} key={patient.id}>{patient.name} {patient.phone ? `(${patient.phone})` : ""}</option>)}
-                </select>
+                <label>Patient</label>
+                <PatientPicker value={patient} disabled={saving} onChange={selected => {
+                  if (patient && patient.id !== selected.id) setDetails("");
+                  setPatient(selected);
+                }} />
                 <label htmlFor="new-kit-medications">Medication details</label>
-                <textarea id="new-kit-medications" required maxLength={10000} value={newKit.medication_details} onChange={(event) => setNewKit((previous) => ({ ...previous, medication_details: event.target.value }))} />
-                <button type="submit" disabled={saving}>Provide Medi-Kit</button>
+                <textarea id="new-kit-medications" required maxLength={10000} disabled={saving} value={details} onChange={event => setDetails(event.target.value)} />
+                <button type="submit" disabled={!patient || saving}>Provide Medi-Kit</button>
               </form>
             </section>
             {kits.length === 0 && <p>No Medi-Kits tracked yet.</p>}
@@ -175,4 +175,3 @@ export default function MediKitPage() {
     </Layout>
   );
 }
-

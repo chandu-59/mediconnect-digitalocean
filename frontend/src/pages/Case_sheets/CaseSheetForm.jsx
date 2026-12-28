@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Api } from "../../api/api"
 import Layout from "../../components/Layout"
+import PatientPicker from "../../components/PatientPicker"
 import ScribblePad from "../../components/ScribblePad"
 import VoiceDictation from "../../components/voice/VoiceDictation"
 import { createLogger } from "../../utils/logger"
@@ -20,6 +21,7 @@ const NOTE_MODES = [
 
 export default function CaseSheetForm({ patientId, onSaved }) {
   const [form, setForm] = useState(() => INITIAL_FORM(patientId))
+  const [patient, setPatient] = useState(null)
   const [noteMode, setNoteMode] = useState("typed")
   const [hasScribble, setHasScribble] = useState(false)
   const [scribbleKey, setScribbleKey] = useState(0)
@@ -31,6 +33,7 @@ export default function CaseSheetForm({ patientId, onSaved }) {
 
   // Keep form in sync if patientId prop changes
   useEffect(() => {
+    setPatient(null)
     setForm((prev) => ({
       ...prev,
       patient_id: patientId ?? "",
@@ -73,6 +76,7 @@ export default function CaseSheetForm({ patientId, onSaved }) {
 
       // Reset only on success
       setForm(INITIAL_FORM(patientId))
+      setPatient(null)
       setHasScribble(false)
       setScribbleKey((k) => k + 1)
     } catch (err) {
@@ -103,15 +107,25 @@ export default function CaseSheetForm({ patientId, onSaved }) {
           </div>
         )}
 
-        {/* Patient ID */}
+        {!patientId && (
+          <PatientPicker value={patient} disabled={saving} onChange={selected => {
+            setPatient(selected)
+            updateField("patient_id", String(selected.id))
+          }} />
+        )}
+        <label htmlFor="case-patient-id">Patient ID{!patientId && " (or enter manually)"}</label>
         <input
+          id="case-patient-id"
           className="input"
           type="text"
           placeholder="Patient ID"
           value={form.patient_id}
-          onChange={(e) => updateField("patient_id", e.target.value)}
+          onChange={(e) => {
+            setPatient(null)
+            updateField("patient_id", e.target.value)
+          }}
           required
-          disabled={!!patientId} // lock if passed from parent
+          disabled={!!patientId || saving}
         />
 
         {/* Visit Context */}

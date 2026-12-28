@@ -5,4 +5,5 @@ urlpatterns = [
     path('register/', RegisterView.as_view(), name='patient-register'),
     path('login/', LoginView.as_view(), name='patient-login'),
     path('patients/', PatientListView.as_view(), name='patient-list'),
+    path('search/', PatientSearchView.as_view(), name='patient-search'),
 ]

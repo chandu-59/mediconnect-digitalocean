@@ -1,15 +1,19 @@
 import logging
 
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
+from django.db.models import Q
 from rest_framework.response import Response
 from rest_framework import status, generics
 from rest_framework.throttling import ScopedRateThrottle
 from .models import User
-from .serializers import UserSerializer, LoginSerializer, RegisterSerializer
+from .serializers import (
+    UserSerializer, LoginSerializer, RegisterSerializer, PatientChoiceSerializer, PatientSearchSerializer,
+)
 from .tokens import AndroidRefreshToken
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from core.permissions import IsDoctor
+from core.pagination import page_response
 
 logger = logging.getLogger(__name__)
 
@@ -72,11 +76,31 @@ class LoginView(generics.GenericAPIView):
                     "phone": user.phone,
                     "name": user.name,
                     "role": user.role,  # 🔑 here you get 'patient', 'doctor', or 'admin'
-                    "doctor_id": user.doctor_id if user.doctor else None
+                    "doctor_id": user.doctor_id
                 },
             }
         )
     
+class PatientSearchView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated, IsDoctor]
+    serializer_class = PatientSearchSerializer
+
+    def post(self, request):
+        query = self.get_serializer(data=request.data)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        patients = User.objects.filter(role="patient").order_by("pk")
+        term = params["search"]
+        if term:
+            patients = patients.filter(
+                Q(name__icontains=term) | Q(phone__icontains=term)
+                | Q(email__icontains=term) | Q(pk__icontains=term)
+            )
+        serializer = PatientChoiceSerializer if params["compact"] else UserSerializer
+        logger.info("Patient search user_id=%s", request.user.id)
+        return page_response(patients.only(*serializer.Meta.fields), params, serializer)
+
+
 class PatientListView(generics.ListCreateAPIView):
     queryset = User.objects.filter(role='patient')
     serializer_class = UserSerializer

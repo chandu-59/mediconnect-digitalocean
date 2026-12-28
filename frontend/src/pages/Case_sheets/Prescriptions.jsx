@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
+import PatientPicker from "../../components/PatientPicker";
 import Layout from "../../components/Layout";
 import { Api } from "../../api/api";
 import "../../styles/PrescriptionsPage.css";
@@ -7,67 +8,23 @@ import { createLogger } from "../../utils/logger";
 const log = createLogger("Prescriptions");
 
 export default function Prescriptions() {
-  const [patients, setPatients] = useState([]);
-  const [selectedPatientId, setSelectedPatientId] = useState("");
-  const [selectedPatientName, setSelectedPatientName] = useState("");
+  const [selectedPatient, setSelectedPatient] = useState(null);
   const [prescriptions, setPrescriptions] = useState([]);
 
-  const [loadingPatients, setLoadingPatients] = useState(true);
   const [loadingPrescriptions, setLoadingPrescriptions] = useState(false);
   const [error, setError] = useState(null);
 
-  const [openDropdown, setOpenDropdown] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const dropdownRef = useRef(null);
-
-  useEffect(() => {
-    async function loadPatients() {
-      try {
-        const data = await Api.listPatients();
-        setPatients(Array.isArray(data) ? data : []);
-      } catch (err) {
-        log.error("Failed to load patients", err);
-        setError("Unable to load patients. Please refresh the page.");
-      } finally {
-        setLoadingPatients(false);
-      }
-    }
-
-    loadPatients();
-  }, []);
-
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setOpenDropdown(false);
-      }
-    }
-
-    function handleEscape(event) {
-      if (event.key === "Escape") {
-        setOpenDropdown(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, []);
 
   async function handlePatientSelect(patient) {
-    const patientId = String(patient.id);
-    setSelectedPatientId(patientId);
-    setSelectedPatientName(patient.name || `Patient #${patient.id}`);
-    setOpenDropdown(false);
+    setSelectedPatient(patient);
+    setPrescriptions([]);
+    setSearchTerm("");
     setError(null);
     setLoadingPrescriptions(true);
 
     try {
-      const data = await Api.getPrescriptionHistory(patientId);
+      const data = await Api.getPrescriptionHistory(patient.id);
       setPrescriptions(Array.isArray(data) ? data : []);
     } catch (err) {
       log.error("Failed to load prescriptions", err);
@@ -88,22 +45,13 @@ export default function Prescriptions() {
 
     if (!q) return prescriptions;
 
-    return prescriptions.filter((item) => {
-      const haystack = [
-        item.prescription_text,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return haystack.includes(q);
-    });
+    return prescriptions.filter(item => item.prescription_text.toLowerCase().includes(q));
   }, [prescriptions, searchTerm]);
 
   const totalCount = prescriptions.length;
-  const uniqueRemedies = new Set(
-    prescriptions.map((p) => (p.prescription_text || "").trim().toLowerCase()).filter(Boolean)
-  ).size;
+  const uniqueRemedies = useMemo(() => new Set(
+    prescriptions.map(p => p.prescription_text.trim().toLowerCase()).filter(Boolean)
+  ).size, [prescriptions]);
 
   return (
     <Layout>
@@ -136,50 +84,7 @@ export default function Prescriptions() {
                 <span className="required">*</span>
               </label>
 
-              {loadingPatients ? (
-                <div className="loading-state">
-                  <div className="spinner"></div>
-                  <span>Loading patients...</span>
-                </div>
-              ) : patients.length === 0 ? (
-                <div className="empty-state compact">
-                  <p>No patients available.</p>
-                </div>
-              ) : (
-                <div className="dropdown" ref={dropdownRef}>
-                  <button
-                    type="button"
-                    className={`dropdown-trigger ${selectedPatientId ? "has-value" : ""}`}
-                    onClick={() => setOpenDropdown((v) => !v)}
-                  >
-                    <span className="dropdown-trigger-text">
-                      {selectedPatientName || "Select a patient"}
-                    </span>
-                    <svg className={`dropdown-arrow ${openDropdown ? "open" : ""}`} viewBox="0 0 20 20" fill="currentColor">
-                      <path
-                        fillRule="evenodd"
-                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                  </button>
-
-                  {openDropdown && (
-                    <div className="prescription-dropdown-menu">
-                      {patients.map((patient) => (
-                        <div
-                          key={patient.id}
-                          className={`dropdown-item ${selectedPatientId === String(patient.id) ? "selected" : ""}`}
-                          onClick={() => handlePatientSelect(patient)}
-                        >
-                          <div className="dropdown-item-primary">{patient.name || "Unnamed patient"}</div>
-                          <div className="dropdown-item-secondary">ID: {patient.id}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <PatientPicker value={selectedPatient} onChange={handlePatientSelect} disabled={loadingPrescriptions} />
             </div>
 
             <div className="form-group">
@@ -187,15 +92,15 @@ export default function Prescriptions() {
               <input
                 type="text"
                 className="form-input"
-                placeholder="Search remedy, dosage, frequency, notes..."
+                placeholder="Search prescription text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                disabled={!selectedPatientId || loadingPrescriptions}
+                disabled={!selectedPatient || loadingPrescriptions}
               />
             </div>
           </div>
 
-          {selectedPatientId && (
+          {selectedPatient && (
             <div className="stats-row">
               <div className="stat-card">
                 <span className="stat-value">{totalCount}</span>
@@ -212,7 +117,7 @@ export default function Prescriptions() {
             </div>
           )}
 
-          {!selectedPatientId ? (
+          {!selectedPatient ? (
             <div className="empty-state">
               <p>Select a patient to view prescription history.</p>
             </div>
@@ -238,22 +143,6 @@ export default function Prescriptions() {
                     <span className="prescription-id">Rx #{item.id}</span>
                   </div>
 
-                  <div className="meta-grid">
-                  </div>
-
-                  {item.instructions && (
-                    <div className="detail-block">
-                      <h4>Instructions</h4>
-                      <p>{item.instructions}</p>
-                    </div>
-                  )}
-
-                  {item.notes && (
-                    <div className="detail-block">
-                      <h4>Clinical Notes</h4>
-                      <p>{item.notes}</p>
-                    </div>
-                  )}
                 </article>
               ))}
             </div>
@@ -261,14 +150,5 @@ export default function Prescriptions() {
         </div>
       </div>
     </Layout>
-  );
-}
-
-function MetaChip({ label, value }) {
-  return (
-    <div className="meta-chip">
-      <span className="meta-chip-label">{label}</span>
-      <span className="meta-chip-value">{value || "-"}</span>
-    </div>
   );
 }

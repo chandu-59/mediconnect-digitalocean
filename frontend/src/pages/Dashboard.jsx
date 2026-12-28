@@ -1,16 +1,16 @@
 import AppointmentAttachments from "../components/AppointmentAttachments";
 import Pagination from "../components/Pagination";
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { Api } from "../api/api";
 import AppointmentForm from "../components/AppointmentForm";
 import { useAuth } from "../contexts/AuthContext";
 import Layout from "../components/Layout";
 import ModalCard from "../components/ModalCard";
-import { createLogger } from "../utils/logger";
+import usePagedSearch from "../hooks/usePagedSearch";
 import "../styles/Dashboard.css";
 import MediKitPopup from "../components/MediKitPopup";
 
-const log = createLogger("Dashboard");
+const initialFilters = { search: "", period: "all", status: "" };
 
 /* ==============================
    Small, stable components
@@ -53,19 +53,18 @@ const WhatsappIcon = React.memo(({ size = 24, title = "WhatsApp", variant = "fil
    Utilities (stable)
 ============================== */
 
-const formatDateTime = (iso) =>
-  iso
-    ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
-    : "";
+const dateTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
+});
+const timeOnly = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", timeStyle: "short",
+});
+const clinicDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" });
+const formatDateTime = iso => iso ? dateTime.format(new Date(iso)) + " IST" : "";
 
-const toDateTimeLocal = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
-const fromDateTimeLocalToISO = (val) => (val ? new Date(val).toISOString() : null);
+// Django returns appointment times in the clinic's +05:30 time zone.
+// Keep the wall time unchanged even if the doctor's device is in another zone.
+const toDateTimeLocal = iso => iso.slice(0, 16);
 
 const statusClass = (status) => {
   const map = {
@@ -79,36 +78,14 @@ const statusClass = (status) => {
   return map[status?.toLowerCase()] || "badge";
 };
 
-const formatScheduledLabel = (dateString) => {
-  if (!dateString) return "";
-
-  const scheduled = new Date(dateString);
-  const now = new Date();
-
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfTomorrow = new Date(startOfToday);
-  startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
-
-  const startOfDayAfterTomorrow = new Date(startOfTomorrow);
-  startOfDayAfterTomorrow.setDate(startOfDayAfterTomorrow.getDate() + 1);
-
-  const time = scheduled.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  if (scheduled >= startOfToday && scheduled < startOfTomorrow) {
-    return `Today, ${time}`;
-  }
-
-  if (scheduled >= startOfTomorrow && scheduled < startOfDayAfterTomorrow) {
-    return `Tomorrow, ${time}`;
-  }
-
-  return scheduled.toLocaleDateString([], {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const formatScheduledLabel = (iso) => {
+  const scheduled = new Date(iso);
+  const date = clinicDate.format(scheduled);
+  const now = Date.now();
+  const time = timeOnly.format(scheduled) + " IST";
+  if (date === clinicDate.format(now)) return `Today, ${time}`;
+  if (date === clinicDate.format(now + 86400000)) return `Tomorrow, ${time}`;
+  return formatDateTime(iso);
 };
 
 /* ==============================
@@ -181,201 +158,90 @@ const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at }) => {
 export default function Dashboard() {
   const { user } = useAuth();
 
-  const [appts, setAppts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const isDoctor = user.role === "doctor";
+  const listRef = useRef(null);
+  const { query, data, loading, failed, setFilters, setPage, refresh } = usePagedSearch(
+    Api.searchAppointments, { ...initialFilters, page_size: 10 }
+  );
+  const { results: appts = [], stats, page, pages, count } = data || {};
+  const filtered = query.search.trim() || query.period !== "all" || query.status;
+  const [booking, setBooking] = useState(null);
   const [saving, setSaving] = useState({});
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [rowError, setRowError] = useState({});
   const [showMediKit, setShowMediKit] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [requestedPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [stats, setStats] = useState({
-    total: 0,
-    today: 0,
-    scheduled: 0,
-    completed: 0,
-    cancelled: 0,
-  });
 
-  /* ==============================
-     Data Fetching
-  ============================== */
+  function handlePageChange(next) {
+    setPage(next);
+    listRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
 
-  const calculateStats = useCallback((list) => {
-    const today = new Date().toDateString();
-
-    const s = list.reduce(
-      (acc, a) => {
-        acc.total++;
-        if (new Date(a.scheduled_at).toDateString() === today) acc.today++;
-        switch (a.status?.toLowerCase()) {
-          case "scheduled":
-            acc.scheduled++;
-            break;
-          case "done":
-            acc.completed++;
-            break;
-          case "cancelled":
-            acc.cancelled++;
-            break;
-          default:
-            break;
-        }
-        return acc;
-      },
-      { total: 0, today: 0, scheduled: 0, completed: 0, cancelled: 0 }
-    );
-
-    setStats(s);
-  }, []);
-
-  const refresh = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const raw = await Api.listAppts();
-      const filtered =
-        user?.role === "patient"
-          ? raw.filter((a) => a.patient === user.id)
-          : raw.filter((a) => a.doctor === user.doctor_id);
-
-      const sorted = filtered.sort(
-        (a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)
-      );
-      
-
-      setAppts(sorted);
-      calculateStats(sorted);
-    } catch (e) {
-      log.error("Failed to load appointments", e);
-      setError("Failed to load appointments.");
-    } finally {
-      setLoading(false);
-    }
-  }, [user, calculateStats]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  /* ==============================
-     Search + Pagination (Memoized)
-  ============================== */
-
-  const filteredAppointments = useMemo(() => {
-    if (!searchTerm.trim()) return appts;
-    const term = searchTerm.toLowerCase().trim();
-    return appts.filter(
-      (a) =>
-        a.patient_name?.toLowerCase().includes(term) ||
-        a.patient_phone?.toLowerCase().includes(term) ||
-        a.contact?.toLowerCase().includes(term)
-    );
-  }, [appts, searchTerm]);
-
-  const totalPages = useMemo(
-    () => Math.ceil(filteredAppointments.length / itemsPerPage),
-    [filteredAppointments.length, itemsPerPage]
-  );
-
-  const currentPage = Math.min(requestedPage, totalPages || 1);
-  const paginatedAppointments = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredAppointments.slice(start, start + itemsPerPage);
-  }, [filteredAppointments, currentPage, itemsPerPage]);
-
-  /* ==============================
-     Handlers (stable)
-  ============================== */
-
-  const handlePageChange = useCallback((p) => {
-    setCurrentPage(p);
-    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, []);
+  function handleBooking(created) {
+    setBooking(created);
+    setFilters(initialFilters);
+  }
 
   const closeAppointmentDetails = useCallback(() => {
     setSelectedAppointment(null);
   }, []);
 
-  const handleSearchChange = useCallback((e) => {
-    setSearchTerm(e.target.value);
-    setCurrentPage(1);
-  }, []);
-
-  const handleItemsPerPageChange = useCallback((e) => {
-    setItemsPerPage(Number(e.target.value));
-    setCurrentPage(1);
-  }, []);
-
   const updateAppt = useCallback(
     async (id, updates) => {
-      const appt = appts.find((x) => x.id === id);
-      if (!appt) return;
-
       try {
         setSaving((s) => ({ ...s, [id]: true }));
         setRowError((r) => ({ ...r, [id]: null }));
-        await Api.updateAppt(id, { ...appt, ...updates });
+        await Api.updateAppt(id, updates);
         refresh();
       } catch (e) {
-        setRowError((r) => ({ ...r, [id]: e?.message || "Update failed" }));
+        setRowError((r) => ({ ...r, [id]: String(e.data?.scheduled_at || e.message || "Update failed") }));
       } finally {
         setSaving((s) => ({ ...s, [id]: false }));
       }
     },
-    [appts, refresh]
+    [refresh]
   );
 
-/* ==============================
-   Appointment Action Handlers
-============================== */
-
-const handleReschedule = useCallback(
-  (apptId, localDateTimeValue) => {
-    const iso = fromDateTimeLocalToISO(localDateTimeValue);
-    if (!iso) return;
-
-    updateAppt(apptId, {
-      scheduled_at: iso,
-      status: "rescheduled",
-    });
-  },
-  [updateAppt]
-);
-
-const handleCancel = useCallback(
-  (appt) => {
-    if (!window.confirm("Are you sure you want to cancel this appointment?")) return;
-
-    updateAppt(appt.id, { status: "cancelled" });
-  },
-  [updateAppt]
-);
-
-const handleComplete = useCallback(
-  (appt) => {
-    if (!window.confirm("Are you sure you want to mark this appointment as completed?")) return;
-
-    updateAppt(appt.id, { status: "done" });
-  },
-  [updateAppt]
-);
-
-const handleApprove = useCallback(
-  (appt) => {
-    updateAppt(appt.id, { status: "approved" });
-  },
-  [updateAppt]
-);
-
-
-
   /* ==============================
-     Render (unchanged UI)
+     Appointment Action Handlers
   ============================== */
+
+  const handleReschedule = useCallback(
+    (apptId, localDateTimeValue) => {
+      updateAppt(apptId, {
+        scheduled_at: localDateTimeValue + "+05:30",
+        status: "rescheduled",
+      });
+    },
+    [updateAppt]
+  );
+
+  const handleCancel = useCallback(
+    (appt) => {
+      if (!window.confirm("Are you sure you want to cancel this appointment?")) return;
+
+      updateAppt(appt.id, { status: "cancelled" });
+    },
+    [updateAppt]
+  );
+
+  const handleComplete = useCallback(
+    (appt) => {
+      if (!window.confirm("Are you sure you want to mark this appointment as completed?")) return;
+
+      updateAppt(appt.id, { status: "done" });
+    },
+    [updateAppt]
+  );
+
+  const handleApprove = useCallback(
+    (appt) => {
+      updateAppt(appt.id, { status: "approved" });
+    },
+    [updateAppt]
+  );
+
   return (
     <Layout>
       <div className={`appointments-page ${user?.role === "doctor" ? "doctor-view" : ""}`}>
@@ -383,14 +249,22 @@ const handleApprove = useCallback(
         {user?.role === "patient" && (
           <div className="form-container">
             <h3>Book New Appointment</h3>
-            <AppointmentForm onCreated={refresh} />
+            <AppointmentForm onCreated={handleBooking} />
+            {booking && (
+              <p role="status" className="booking-confirmation">
+                Booked for {formatDateTime(booking.scheduled_at)}.{" "}
+                <button type="button" onClick={() => setSelectedAppointment(booking)}>
+                  View booking {booking.appointment_code}
+                </button>
+              </p>
+            )}
           </div>
         )}
 
         {/* Right: Appointments */}
         <div className="appointments-container">
           {/* Statistics Cards (Doctor only) */}
-          {user?.role === "doctor" && !loading && !error && (
+          {isDoctor && stats && (
             <div className="stats-grid">
               <div className="stat-card">
                 <h4>Today</h4>
@@ -415,7 +289,7 @@ const handleApprove = useCallback(
             </div>
           )}
 
-          <div className="card">
+          <div className="card" ref={listRef}>
             <div className="appt-toolbar">
               <h3>{user?.role === "patient" ? "My Appointments" : "Patient Appointments"}</h3>
               {user?.role === "patient" && (
@@ -423,59 +297,70 @@ const handleApprove = useCallback(
                   💊 My Medi-Kit
                 </button>
               )}
+            </div>
 
-              {user?.role === "doctor" && (
-                <div className="appt-toolbar-controls">
-                  <div className="appt-page-size">
-                    <label htmlFor="itemsPerPage">Show:</label>
-                    <select id="itemsPerPage" value={itemsPerPage} onChange={handleItemsPerPageChange}>
-                      <option value="5">5</option>
-                      <option value="10">10</option>
-                      <option value="15">15</option>
-                      <option value="20">20</option>
-                      <option value="25">25</option>
-                      <option value="50">50</option>
-                    </select>
-                  </div>
-
-                  <div className="appt-search">
-                    <input
-                      type="search"
-                      placeholder="Name or phone"
-                      aria-label="Search appointments by patient name or phone"
-                      value={searchTerm}
-                      onChange={handleSearchChange}
-                      className="search-input"
-                    />
-                    {searchTerm && (
-                      <button
-                        type="button"
-                        className="appt-search-clear"
-                        onClick={() => {
-                          setSearchTerm("");
-                          setCurrentPage(1);
-                        }}
-                        title="Clear search"
-                        aria-label="Clear search"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </div>
+            <div className="appt-toolbar-controls">
+              <div className="appt-search">
+                <input
+                  type="search"
+                  placeholder={isDoctor ? "Name, phone or code" : "Doctor or booking code"}
+                  aria-label={isDoctor ? "Search appointments by patient name, phone or code" : "Search by doctor or booking code"}
+                  value={query.search}
+                  maxLength={254}
+                  onChange={event => setFilters({ search: event.target.value })}
+                  className="search-input"
+                />
+              </div>
+              <select aria-label="Appointment dates" value={query.period}
+                onChange={event => setFilters({ period: event.target.value })}>
+                <option value="all">All dates</option>
+                <option value="today">Today</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="past">Past</option>
+              </select>
+              <select aria-label="Appointment status" value={query.status}
+                onChange={event => setFilters({ status: event.target.value })}>
+                <option value="">All statuses</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="approved">Approved</option>
+                <option value="rescheduled">Rescheduled</option>
+                <option value="done">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <div className="appt-page-size">
+                <label htmlFor="itemsPerPage">Show</label>
+                <select id="itemsPerPage" value={query.page_size}
+                  onChange={event => setFilters({ page_size: Number(event.target.value) })}>
+                  {[5, 10, 15, 20, 25, 50].map(size => <option key={size}>{size}</option>)}
+                </select>
+              </div>
+              {filtered && (
+                <button type="button" className="btn btn-sm" onClick={() => setFilters(initialFilters)}>
+                  Clear filters
+                </button>
               )}
             </div>
 
             {loading && <div className="loading-text" role="status">Loading appointments...</div>}
 
-            {error && (
+            {failed && (
               <div className="error-text" role="alert">
-                {error} <button className="btn btn-primary" onClick={refresh}>Retry</button>
+                Failed to load appointments. <button className="btn btn-primary" onClick={refresh}>Retry</button>
               </div>
             )}
 
+            {!loading && !failed && (
+              <>
+                {filtered && count > 0 && (
+                  <p role="status">{count} matching {count === 1 ? "appointment" : "appointments"}</p>
+                )}
+                <Pagination page={page} pages={pages} count={count}
+                  onChange={handlePageChange} label="Appointments - top" />
+              </>
+            )}
+
             {/* Patient View */}
-            {!loading && !error && user?.role === "patient" && (
+            {!loading && !failed && !isDoctor && (
               <div className="appointments-table-wrapper">
                 <table className="appointments-table patient-appointments-table">
                   <thead>
@@ -545,7 +430,7 @@ const handleApprove = useCallback(
                     ) : (
                       <tr>
                         <td colSpan="5">
-                          <div className="empty-state">No appointments found. Book one now!</div>
+                          <div className="empty-state">{filtered ? "No matching appointments." : "No appointments found. Book one now!"}</div>
                         </td>
                       </tr>
                     )}
@@ -555,126 +440,108 @@ const handleApprove = useCallback(
             )}
 
             {/* Doctor View */}
-            {!loading && !error && user?.role === "doctor" && (
-              <>
-
-                <Pagination page={currentPage} pages={totalPages} count={filteredAppointments.length}
-                  onChange={handlePageChange} label="Appointments - top" />
-                {searchTerm.trim() && (
-                  <div role="status"
-                    style={{
-                      overflowWrap: "anywhere",
-                      padding: "12px 16px",
-                      background: "rgba(37, 99, 235, 0.08)",
-                      borderRadius: "8px",
-                      marginBottom: "16px",
-                      fontSize: "0.9rem",
-                      color: "var(--gray-700)",
-                    }}
-                  >
-                    <strong>{filteredAppointments.length}</strong> {filteredAppointments.length === 1 ? "appointment" : "appointments"} matching "{searchTerm}"
-                  </div>
-                )}
-
-                <div className="appointments-table-wrapper">
-                  <table className="appointments-table">
-                    <thead>
-                      <tr>
-                        <th>Patient</th>
-                        <th>Scheduled Time</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {paginatedAppointments.length > 0 ? (
-                        paginatedAppointments.map((a) => (
-                          <tr key={a.id}>
-                            <td data-label="Patient" className="appt-patient">
+            {!loading && !failed && isDoctor && (
+              <div className="appointments-table-wrapper">
+                <table className="appointments-table">
+                  <thead>
+                    <tr>
+                      <th>Patient</th>
+                      <th>Scheduled Time</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {appts.length > 0 ? (
+                      appts.map((a) => (
+                        <tr key={a.id}>
+                          <td data-label="Patient" className="appt-patient">
+                            <div>
                               <strong>{a.patient_name}</strong>
-                              <AppointmentAttachments appointment={a} />
-                            </td>
+                              <div className="appt-code">{a.appointment_code}</div>
+                            </div>
+                            <AppointmentAttachments appointment={a} />
+                          </td>
 
-                            <td data-label="Scheduled" className="appt-schedule">
-                              <time dateTime={a.scheduled_at}>{formatScheduledLabel(a.scheduled_at)}</time>
-                              <div className="appt-reschedule">
-                                <input
-                                  type="datetime-local"
-                                  defaultValue={toDateTimeLocal(a.scheduled_at)}
-                                  onBlur={(e) => {
-                                    const newVal = e.target.value;
-                                    const oldVal = toDateTimeLocal(a.scheduled_at);
-                                    if (newVal && newVal !== oldVal) {
-                                      handleReschedule(a.id, newVal);
-                                    }
-                                  }}
-                                  aria-label={`Reschedule appointment for ${a.patient_name}`}
+                          <td data-label="Scheduled" className="appt-schedule">
+                            <time dateTime={a.scheduled_at}>{formatScheduledLabel(a.scheduled_at)}</time>
+                            <div className="appt-reschedule">
+                              <input
+                                type="datetime-local"
+                                key={a.scheduled_at + (rowError[a.id] || "")}
+                                defaultValue={toDateTimeLocal(a.scheduled_at)}
+                                onBlur={(e) => {
+                                  const newVal = e.target.value;
+                                  const oldVal = toDateTimeLocal(a.scheduled_at);
+                                  if (newVal && newVal !== oldVal) {
+                                    handleReschedule(a.id, newVal);
+                                  }
+                                }}
+                                aria-label={`Reschedule appointment for ${a.patient_name}`}
+                                disabled={!!saving[a.id]}
+                              />
+                              <small>Edit to reschedule in IST</small>
+                            </div>
+                            {rowError[a.id] && <div className="row-error" role="alert">{rowError[a.id]}</div>}
+                          </td>
+
+                          <td data-label="Status">
+                            <span className={statusClass(a.status)}>{a.status}</span>
+                          </td>
+
+                          <td data-label="Actions">
+                            <div className="appt-actions">
+                              {a.status?.toLowerCase() !== "approved" && a.status?.toLowerCase() !== "done" && (
+                                <button
+                                  onClick={() => handleApprove(a)}
                                   disabled={!!saving[a.id]}
-                                />
-                                <small>Edit to reschedule</small>
-                              </div>
-                              {rowError[a.id] && <div className="row-error" role="alert">{rowError[a.id]}</div>}
-                            </td>
+                                  className="btn btn-sm btn-success"
+                                  title="Approve appointment"
+                                >
+                                  {saving[a.id] ? "..." : "✓ Approve"}
+                                </button>
+                              )}
 
-                            <td data-label="Status">
-                              <span className={statusClass(a.status)}>{a.status}</span>
-                            </td>
+                              {a.status?.toLowerCase() !== "cancelled" && a.status?.toLowerCase() !== "done" && (
+                                <button
+                                  onClick={() => handleCancel(a)}
+                                  disabled={!!saving[a.id]}
+                                  className="btn btn-sm btn-danger"
+                                  title="Cancel appointment"
+                                >
+                                  ✕ Cancel
+                                </button>
+                              )}
 
-                            <td data-label="Actions">
-                              <div className="appt-actions">
-                                {a.status?.toLowerCase() !== "approved" && a.status?.toLowerCase() !== "done" && (
-                                  <button
-                                    onClick={() => handleApprove(a)}
-                                    disabled={!!saving[a.id]}
-                                    className="btn btn-sm btn-success"
-                                    title="Approve appointment"
-                                  >
-                                    {saving[a.id] ? "..." : "✓ Approve"}
-                                  </button>
-                                )}
-
-                                {a.status?.toLowerCase() !== "cancelled" && a.status?.toLowerCase() !== "done" && (
-                                  <button
-                                    onClick={() => handleCancel(a)}
-                                    disabled={!!saving[a.id]}
-                                    className="btn btn-sm btn-danger"
-                                    title="Cancel appointment"
-                                  >
-                                    ✕ Cancel
-                                  </button>
-                                )}
-
-                                {a.status?.toLowerCase() === "approved" && (
-                                  <button
-                                    onClick={() => handleComplete(a)}
-                                    disabled={!!saving[a.id]}
-                                    className="btn btn-sm btn-success"
-                                    title="Mark as completed"
-                                  >
-                                    ✔️ Complete
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      ) : (
-                        <tr>
-                          <td colSpan="4">
-                            <div className="empty-state">{searchTerm.trim() ? "No matches. Try another name or phone number." : "No appointments yet."}</div>
+                              {a.status?.toLowerCase() === "approved" && (
+                                <button
+                                  onClick={() => handleComplete(a)}
+                                  disabled={!!saving[a.id]}
+                                  className="btn btn-sm btn-success"
+                                  title="Mark as completed"
+                                >
+                                  ✔️ Complete
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
-                      
-                        
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                <Pagination page={currentPage} pages={totalPages} count={filteredAppointments.length}
-                  onChange={handlePageChange} label="Appointments - bottom" />
-              </>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="4">
+                          <div className="empty-state">{filtered ? "No matching appointments." : "No appointments yet."}</div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
-            
+            {!loading && !failed && (
+              <Pagination page={page} pages={pages} count={count}
+                onChange={handlePageChange} label="Appointments - bottom" />
+            )}
           </div>
         </div>
       </div>

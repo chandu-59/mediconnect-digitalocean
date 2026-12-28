@@ -28,6 +28,10 @@ const EMPTY_PRESCRIPTION = {
 
 export default function ComplaintPage() {
   const { patientId } = useParams();
+  return <ComplaintForm key={patientId} patientId={patientId} />;
+}
+
+function ComplaintForm({ patientId }) {
 
   const [form, setForm] = useState(() => INITIAL_FORM(patientId));
   const [appointments, setAppointments] = useState([]);
@@ -86,23 +90,26 @@ export default function ComplaintPage() {
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     async function loadAppointments() {
+      setLoadingAppts(true);
       try {
-        const data = await Api.listAppts();
-        const approved = data.filter(
-          (appt) => appt.patient === Number(patientId) && appt.status === "approved"
-        );
-        setAppointments(approved);
+        const data = await Api.approvedAppointments(patientId, controller.signal);
+        if (controller.signal.aborted) return;
+        setAppointments(data);
         setOpenDropdown(false);
       } catch (err) {
+        if (controller.signal.aborted) return;
+        setAppointments([]);
         log.error("Failed to fetch appointments", err);
         setError("Unable to load appointments. Please refresh the page.");
       } finally {
-        setLoadingAppts(false);
+        if (!controller.signal.aborted) setLoadingAppts(false);
       }
     }
 
     if (patientId) loadAppointments();
+    return () => controller.abort();
   }, [patientId]);
 
   useEffect(() => {

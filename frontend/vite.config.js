@@ -17,6 +17,9 @@ const pdfAssets = {
 
 export default defineConfig({
   plugins: [react(), pdfAssets],
+  // WebKit can reuse failed module preloads even after a reload. Let import()
+  // load route scripts directly so recovery works after a deployment.
+  build: { modulePreload: false },
   server: {
     port: 5173
   }

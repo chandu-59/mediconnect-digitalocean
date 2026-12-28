@@ -93,6 +93,13 @@ async function login(page, id) {
   await page.locator(".login-btn").click();
 }
 
+async function selectPatient(page, patient) {
+  await page.getByRole("button", { name: "Select a patient" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Select a patient" });
+  await dialog.getByRole("searchbox").fill(patient.phone);
+  await dialog.getByRole("button", { name: new RegExp("#" + patient.id + "\\)") }).tap();
+}
+
 async function save(page, action, endpoint, method = "POST") {
   const response = page.waitForResponse(r => r.request().method() === method && r.url().includes(endpoint), { timeout: 10000 });
   await action();
@@ -264,8 +271,8 @@ test("an expired time disappears and clears the selection while booking", async 
     localStorage.token = "synthetic";
     localStorage.refresh = "test." + btoa(JSON.stringify({ exp: Date.now() / 1000 + 3600 })) + ".test";
   });
-  await page.route("**/doctors/", route => route.fulfill({ json: [{ id: 1, first_name: "Test", last_name: "Doctor" }] }));
-  await page.route("**/appointments/", route => route.fulfill({ json: [] }));
+  await page.route("**/doctors/choices/", route => route.fulfill({ json: [{ id: 1, first_name: "Test", last_name: "Doctor" }] }));
+  await page.route("**/appointments/search/", route => route.fulfill({ json: { results: [], page: 1, pages: 1, count: 0 } }));
   await page.route("**/notifications/", route => route.fulfill({ json: { notifications: [], unread_count: 0 } }));
   const slots = [date + "T09:00:00+05:30", date + "T09:15:00+05:30"];
   let requests = 0;
@@ -380,8 +387,15 @@ test("doctor availability, patient booking, appointment updates, notifications a
       { name: "photo.jpg", mimeType: "image/jpeg", buffer: readFileSync("../../frontend/src/styles/assets/logo.jpg") },
     ]);
     const appointment = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
+    await expect(patient.locator(".booking-confirmation")).toContainText(appointment.appointment_code);
     expect(appointment.scheduled_at).toMatch(/T10:30:00\+05:30$/);
     await expect(dates).toBeHidden();
+    await expect(patient.locator(".appointment-details-button")).toContainText("3 files");
+    const bookingSearch = patient.getByRole("searchbox");
+    await bookingSearch.tap();
+    await bookingSearch.fill(appointment.appointment_code);
+    await expect(bookingSearch).toHaveValue(appointment.appointment_code);
+    await expect(patient.getByText("1 matching appointment")).toBeVisible();
     await expect(patient.locator(".whatsapp-btn")).toHaveAttribute("href", new RegExp("^https://wa.me/" + phone(1)));
     await expect(patient.locator(".appointment-details-button")).toContainText("3 files");
     await patient.getByText("View details").tap();
@@ -411,7 +425,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await expect.poll(() => doctor.locator('img[alt="apple-touch-icon.png"]').evaluateAll(imgs => imgs[0]?.naturalWidth)).toBeGreaterThan(0);
     await doctor.getByLabel("Close dialog").tap();
     const endpoint = "/appointments/" + appointment.id + "/";
-    const approved = await save(doctor, () => doctor.getByTitle("Approve appointment").tap(), endpoint, "PUT");
+    const approved = await save(doctor, () => doctor.getByTitle("Approve appointment").tap(), endpoint, "PATCH");
     expect(approved.status).toBe("approved");
     await expect(doctor.locator(".appointments-table .badge.approved")).toBeVisible();
     await visit(doctor, "/patients/case-sheets/new");
@@ -439,13 +453,24 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await doctor.locator(".prescription-row input").first().fill("Sample entry");
     await save(doctor, () => doctor.locator("form [type=submit]").tap(), "/prescriptions/");
     await visit(doctor, "/patients/case-sheets/prescriptions");
-    await doctor.locator(".dropdown-trigger").tap();
-    await doctor.locator(".dropdown-item").filter({ hasText: "Sky Demo" }).last().tap();
+    await selectPatient(doctor, profile);
     await expect(doctor.locator(".prescription-list")).toContainText("Sample entry");
+    const histories = [];
+    doctor.on("request", request => {
+      if (/patients-timeline\/|patients\/\d+\/timeline\//.test(request.url())) histories.push(request.url());
+    });
     await visit(doctor, "/patients/timeline");
+    await doctor.getByRole("searchbox").fill(profile.phone);
     const record = doctor.locator(".card").filter({ hasText: "Sky Demo" }).filter({ hasText: "ID: " + profile.id }).last();
+    await expect(record.getByText("View Cases")).toBeVisible();
+    expect(histories).toHaveLength(0);
+    await record.getByText("View Cases").tap();
+    await expect(record.getByText("View Visits")).toBeVisible();
+    await record.getByText("Hide Cases").tap();
     await record.getByText("View Cases").tap();
     await record.getByText("View Visits").tap();
+    expect(histories).toHaveLength(1);
+    expect(histories[0]).toContain("/patients/" + profile.id + "/timeline/");
     await doctor.getByText("Synthetic summary").tap();
     await expect(doctor.getByRole("dialog", { name: "Visit Details" })).toContainText("Sample entry");
     await visit(patient, "/my-medi-kit");
@@ -472,14 +497,14 @@ test("doctor availability, patient booking, appointment updates, notifications a
       await time.focus();
       await time.fill(second.scheduled_at.slice(0, 10) + "T15:00");
       await time.blur();
-    }, secondUrl, "PUT");
+    }, secondUrl, "PATCH");
     expect(moved.status).toBe("rescheduled");
-    const cancelled = await save(doctor, () => doctor.getByTitle("Cancel appointment").last().tap(), secondUrl, "PUT");
+    const cancelled = await save(doctor, () => doctor.getByTitle("Cancel appointment").last().tap(), secondUrl, "PATCH");
     expect(cancelled.status).toBe("cancelled");
     await visit(patient, "/patients");
     await expect(patient).toHaveURL(/unauthorized$/);
     await visit(doctor, "/dashboard");
-    const completed = await save(doctor, () => doctor.getByTitle("Mark as completed").first().tap(), endpoint, "PUT");
+    const completed = await save(doctor, () => doctor.getByTitle("Mark as completed").first().tap(), endpoint, "PATCH");
     expect(completed.status).toBe("done");
   } finally {
     await patient.close();
@@ -501,12 +526,13 @@ test("case notes, follow-up, directory, history and direct links", async ({ page
   await page.getByText("Test Record").tap();
   await expect(page).toHaveURL(/complaint$/);
   await visit(page, "/patients/case-sheets/new");
-  await page.getByPlaceholder("Patient ID").fill(String(profile.id));
+  await selectPatient(page, profile);
+  await expect(page.getByPlaceholder("Patient ID")).toHaveValue(String(profile.id));
   await page.locator("textarea").first().fill("Synthetic note");
   const sheet = await save(page, () => page.locator("form [type=submit]").tap(), "/casesheets/");
   await visit(page, "/patients/case-sheets/follow-ups");
-  await page.locator("select").first().selectOption(String(profile.id));
-  await page.locator("select").nth(1).selectOption(String(sheet.id));
+  await selectPatient(page, profile);
+  await page.locator("select").first().selectOption(String(sheet.id));
   await page.locator("input[type=date]").fill(date);
   await page.locator("textarea").first().fill("Synthetic follow-up");
   await save(page, () => page.locator("form [type=submit]").tap(), "/followups/");
@@ -605,4 +631,84 @@ test("Android and embedded WebView installation choices remain separate", async 
       await page.close();
     }
   }
+});
+
+test("dashboard filters, pagination and retries keep the doctor's totals", async ({ page }) => {
+  const doctor = await register(page, 16, true);
+  const headers = { Authorization: "Bearer " + await page.evaluate(() => localStorage.token) };
+  const createPatient = await page.request.post("/patients/patients/", {
+    headers, data: { name: "Searchable Example", phone: phone(17) },
+  });
+  expect(createPatient.status()).toBe(201);
+  const patient = await createPatient.json();
+  const schedule = await page.request.post("/availability-overrides/", {
+    headers, data: { date, start_time: "09:00", end_time: "18:00" },
+  });
+  expect(schedule.status()).toBe(201);
+  let appointment;
+  for (let i = 0; i < 6; i++) {
+    const response = await page.request.post("/appointments/", {
+      headers, data: {
+        patient: patient.id, doctor: doctor.doctor_id, status: i === 5 ? "approved" : "scheduled",
+        scheduled_at: date + "T" + (10 + i) + ":00:00+05:30",
+      },
+    });
+    expect(response.status()).toBe(201);
+    appointment = await response.json();
+  }
+
+  await visit(page, "/dashboard");
+  await page.setViewportSize({ width: 320, height: 568 });
+  const rows = page.locator(".appointments-table tbody tr");
+  const total = page.locator(".stat-card").filter({ hasText: "Total" });
+  await expect(total).toContainText("6");
+  await page.getByLabel("Show", { exact: true }).selectOption("5");
+  await expect(rows).toHaveCount(5);
+  await page.getByRole("navigation", { name: "Appointments - top" }).getByText("Next").tap();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("approved");
+  const search = page.getByRole("searchbox");
+  await search.fill("no patient matches this");
+  await expect(page.getByText("No matching appointments.")).toBeVisible();
+  await search.fill(patient.phone);
+  await expect(rows).toHaveCount(5);
+  await page.getByLabel("Appointment status").selectOption("approved");
+  await expect(rows).toHaveCount(1);
+  await expect(total).toContainText("6");
+  await page.getByLabel("Appointment dates").selectOption("past");
+  await expect(page.getByText("No matching appointments.")).toBeVisible();
+  await page.getByText("Clear filters").tap();
+  await expect(rows).toHaveCount(5);
+  await page.route("**/appointments/search/", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await search.fill(appointment.appointment_code);
+  await page.getByText("Retry", { exact: true }).tap();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("approved");
+  await expect.poll(() => page.evaluate(() =>
+    document.documentElement.scrollWidth - document.documentElement.clientWidth
+  )).toBeLessThanOrEqual(1);
+});
+
+test("notification polling sleeps while hidden and resumes immediately", async ({ page }) => {
+  await page.clock.install();
+  let calls = 0;
+  await page.route("**/notifications/", route => {
+    calls++;
+    return route.fulfill({ json: { notifications: [], unread_count: 0 } });
+  });
+  await register(page, 18, false);
+  await expect.poll(() => calls).toBe(1);
+  await page.locator(".notif-bell").tap();
+  await expect(page.locator(".notif-panel")).toContainText("all caught up");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.clock.fastForward(61000);
+  expect(calls).toBe(1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => calls).toBe(2);
 });

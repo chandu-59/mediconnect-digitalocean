@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 
 from patients.models import User
 from .models import (
-    Appointment, Availability, CaseSheet, ChiefComplaint, DayAvailabilityOverride,
-    DeviceToken, Doctor, MediKit,
+    Appointment, AppointmentAttachment, Availability, CaseSheet, ChiefComplaint, DayAvailabilityOverride,
+    DeviceToken, Doctor, MediKit, Prescription,
 )
 from .notifications import notify
 from .push import send_to_user
@@ -139,6 +139,149 @@ class SmokeTest(TestCase):
         resp = client.get('/doctors/')
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(len(resp.json()) >= 1)
+
+
+class SearchTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.doctor = Doctor.objects.create(first_name="Sky", last_name="Blue", phone="111")
+        cls.other_doctor = Doctor.objects.create(first_name="River", last_name="Gray", phone="222")
+        cls.staff = User.objects.create_user(phone="111", role="doctor", doctor=cls.doctor)
+        cls.patient = User.objects.create_user(phone="87654321", name="Ravi Test", email="ravi@example.test")
+        cls.other = User.objects.create_user(phone="76543210", name="Meera Test")
+        cls.now = timezone.make_aware(datetime(2036, 3, 3, 9, 0))
+        cls.visits = [
+            Appointment.objects.create(
+                doctor=cls.doctor, patient=patient, status=status,
+                scheduled_at=cls.now + timedelta(hours=hours), appointment_code=f"appt-{index}",
+            )
+            for index, (patient, status, hours) in enumerate([
+                (cls.patient, "done", -10), (cls.other, "cancelled", -9),
+                (cls.patient, "approved", 1), (cls.other, "scheduled", 15),
+            ])
+        ]
+        cls.foreign = Appointment.objects.create(
+            doctor=cls.other_doctor, patient=cls.other, scheduled_at=cls.now,
+        )
+        AppointmentAttachment.objects.create(
+            appointment=cls.visits[2], name="test.pdf", size=3, content_type="application/pdf", content=b"abc"
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.staff)
+        clock = patch("django.utils.timezone.now", return_value=self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def appointments(self, **params):
+        response = self.client.post("/appointments/search/", params, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("no-store", response["Cache-Control"])
+        return response.json()
+
+    def test_dashboard_is_bounded_and_stats_are_scoped_before_filtering(self):
+        for size in (1, 4):
+            with self.assertNumQueries(3) as queries:
+                data = self.appointments(page_size=size)
+            self.assertEqual(len(data["results"]), size)
+            self.assertEqual(data["count"], 4)
+            self.assertEqual(data["stats"], {"today": 2, "total": 4, "completed": 1, "cancelled": 1})
+            self.assertNotIn('"content"', queries.captured_queries[-1]["sql"])
+        self.assertEqual([row["id"] for row in data["results"]], [v.pk for v in self.visits[1:] + self.visits[:1]])
+        self.assertEqual(data["results"][1]["attachments"][0]["name"], "test.pdf")
+        last = self.appointments(page_size=3, page=99)
+        self.assertEqual((last["page"], last["pages"], last["count"]), (2, 2, 4))
+        self.assertEqual(last["results"][0]["id"], self.visits[0].pk)
+        for term in ("RAVI", "87654", "Appt-2"):
+            result = self.appointments(search=term, status="approved", period="today")
+            self.assertEqual(result["count"], 1)
+            self.assertEqual(result["results"][0]["id"], self.visits[2].pk)
+            self.assertEqual(result["stats"], data["stats"])
+
+    def test_time_filters_respect_clinic_midnight(self):
+        for period, indices in [("today", [1, 2]), ("past", [1, 0]), ("upcoming", [2, 3])]:
+            with self.subTest(period=period):
+                data = self.appointments(period=period)
+                self.assertEqual([row["id"] for row in data["results"]], [self.visits[i].pk for i in indices])
+
+    def test_patient_search_and_legacy_list_remain_scoped(self):
+        self.client.force_authenticate(self.patient)
+        data = self.appointments(search=" sky blue ")
+        self.assertNotIn("stats", data)
+        self.assertEqual(data["count"], 2)
+        self.assertTrue(all(row["patient"] == self.patient.id for row in data["results"]))
+        self.assertEqual(self.appointments(search=self.foreign.appointment_code)["count"], 0)
+        self.assertEqual(self.appointments(search=self.other.phone)["results"], [])
+        self.assertEqual(len(self.client.get("/appointments/").json()), 2)
+        self.client.force_authenticate(self.staff)
+        approved = self.client.get("/appointments/", {"patient_id": self.patient.pk, "status": "approved"})
+        self.assertEqual([a["id"] for a in approved.json()], [self.visits[2].pk])
+        self.assertEqual(self.client.get("/appointments/", {"patient_id": self.other.pk, "status": "approved"}).json(), [])
+
+    def test_patient_directory_and_compact_search(self):
+        for term in ("ravi", "87654", "@example", str(self.patient.pk)):
+            with self.assertNumQueries(2):
+                result = self.client.post("/patients/search/", {"search": term}, format="json")
+            self.assertIn(self.patient.pk, [p["id"] for p in result.json()["results"]])
+            self.assertIn("email", result.json()["results"][0])
+        page = self.client.post("/patients/search/", {"page_size": 1, "page": 2, "compact": True}, format="json")
+        self.assertEqual(page.json()["count"], 2)
+        self.assertEqual(page.json()["results"], [{"id": self.other.pk, "name": self.other.name, "phone": self.other.phone}])
+        self.assertEqual(self.client.post("/patients/search/", {"search": "nobody"}).json()["count"], 0)
+
+    def test_invalid_queries_and_permissions(self):
+        for params in [{"page": 0}, {"page_size": 51}, {"period": "never"}, {"status": "bogus"}]:
+            self.assertEqual(self.client.post("/appointments/search/", params).status_code, 400)
+        self.assertEqual(self.client.post("/patients/search/", {"page_size": 0}).status_code, 400)
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(self.client.post("/patients/search/", {}).status_code, 403)
+        self.assertEqual(APIClient().post("/appointments/search/", {}).status_code, 401)
+        unlinked = User.objects.create_user(phone="333", role="doctor")
+        self.client.force_authenticate(unlinked)
+        self.assertEqual(self.appointments()["stats"]["total"], 0)
+
+    def test_doctor_choices_and_full_profiles_have_constant_query_counts(self):
+        Doctor.objects.create(first_name="Inactive", last_name="Doctor", phone="333", is_active=False)
+        for doctor in (self.doctor, self.other_doctor):
+            Availability.objects.create(doctor=doctor, weekday=0, start_time=time(9), end_time=time(10))
+            DayAvailabilityOverride.objects.create(
+                doctor=doctor, date=self.now.date(), start_time=time(11), end_time=time(12)
+            )
+        with self.assertNumQueries(1):
+            choices = self.client.get("/doctors/choices/").json()
+        self.assertEqual(len(choices), 2)
+        self.assertEqual(set(choices[0]), {"id", "first_name", "last_name", "speciality"})
+        with self.assertNumQueries(3):
+            profiles = self.client.get("/doctors/").json()
+        self.assertTrue(all(d["availabilities"] and d["day_availability_overrides"] for d in profiles))
+
+    def test_timeline_keeps_nested_history_and_isolation(self):
+        sheet = CaseSheet.objects.create(patient=self.patient)
+        for i in range(3):
+            visit = ChiefComplaint.objects.create(case_sheet=sheet, complaint=f"Visit {i}")
+            Prescription.objects.create(chief_complaint=visit, prescription_text="Test entry")
+        path = f"/patients/{self.patient.id}/timeline/"
+        with self.assertNumQueries(4):
+            history = self.client.get(path).json()
+        complaints = history[0]["cases"][0]["complaints"]
+        self.assertEqual(len(complaints), 3)
+        self.assertEqual(complaints[0]["prescriptions"][0]["prescription_text"], "Test entry")
+        with self.assertNumQueries(2):
+            self.client.get(f"/patients/{self.patient.id}/chiefcomplaints/")
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(path).json(), [])
+
+    def test_patch_can_finish_visit_after_hours_change_but_cannot_reopen_taken_slot(self):
+        visit = self.visits[2]
+        path = f"/appointments/{visit.id}/"
+        response = self.client.patch(path, {"status": "done"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["attachments"][0]["name"], "test.pdf")
+        self.assertEqual(self.client.patch(path, {"status": "cancelled"}).status_code, 200)
+        Availability.objects.create(doctor=self.doctor, weekday=0, start_time=time(8), end_time=time(12))
+        Appointment.objects.create(doctor=self.doctor, patient=self.other, scheduled_at=visit.scheduled_at)
+        self.assertEqual(self.client.patch(path, {"status": "approved"}).status_code, 400)
 
 
 class BookingSlotTests(TestCase):

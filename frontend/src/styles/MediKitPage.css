@@ -51,7 +51,7 @@
   min-height: 90px;
 }
 
-.medi-kit-card button {
+.medi-kit-card button:not(.patient-picker) {
   justify-self: start;
   background: #2563eb;
   color: white;
@@ -63,7 +63,7 @@
   cursor: pointer;
 }
 
-.medi-kit-card button:hover:not(:disabled) {
+.medi-kit-card button:not(.patient-picker):hover:not(:disabled) {
   background: #1e40af;
 }
 
@@ -72,13 +72,13 @@
     padding: 16px;
   }
 
-  .medi-kit-card button {
+  .medi-kit-card button:not(.patient-picker) {
     justify-self: stretch;
     min-height: 44px;
   }
 }
 
-.medi-kit-card button:disabled {
+.medi-kit-card button:not(.patient-picker):disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }

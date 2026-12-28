@@ -398,3 +398,34 @@
 .patient-directory .input { display: block; max-width: 32rem; margin-top: 6px; }
 .patient-directory p { margin: 12px 0; color: #475569; }
 .patient-directory td a { color: #1747ac; font-weight: 600; }
+
+.patient-picker,
+.patient-option,
+.timeline-patient {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  overflow-wrap: anywhere;
+}
+
+.patient-picker,
+.patient-option {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  color: #1e293b;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.patient-picker::after { content: "⌄"; }
+.patient-option + .patient-option { margin-top: 6px; }
+.patient-option span, .timeline-patient div div { color: #475569; font-size: .9rem; }
+.patient-option:hover, .patient-picker:hover { background: #eff6ff; }
+.patient-picker:disabled { opacity: .65; cursor: wait; }

@@ -1,9 +1,11 @@
 import logging
+from datetime import timedelta
 
 from django.http import HttpResponse
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Case, Count, F, Prefetch, Q, Value, When
+from django.db.models.functions import Concat
 from django.shortcuts import get_object_or_404
 
 from rest_framework import viewsets, filters, status
@@ -17,6 +19,7 @@ from rest_framework.views import APIView
 from patients.models import User as Patient
 
 from .booking import available_slots
+from .pagination import page_response
 from .models import (
     Doctor,
     Availability,
@@ -37,6 +40,7 @@ from .serializers import (
     AvailableSlotsQuerySerializer,
     AvailabilitySerializer,
     DayAvailabilityOverrideSerializer,
+    AppointmentSearchSerializer,
     AppointmentSerializer,
     CaseSheetSerializer,
     CaseSheetDetailSerializer,
@@ -271,12 +275,23 @@ class DoctorViewSet(AuditLogMixin, viewsets.ModelViewSet):
     filter_backends = [filters.SearchFilter]
     search_fields = ["first_name", "last_name", "speciality"]
 
-    def get_permissions(self):
+    def get_queryset(self):
+        qs = super().get_queryset()
         if self.action in ("list", "retrieve"):
+            return qs.prefetch_related("availabilities", "day_availability_overrides")
+        return qs
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve", "choices"):
             return [AllowAny()]
         if self.action == "available_slots":
             return [IsAuthenticated(), IsPatient()]
         return [IsAuthenticated(), IsDoctor()]
+
+    @action(detail=False, methods=["get"])
+    def choices(self, request):
+        doctors = self.get_queryset().order_by("first_name", "last_name", "pk")
+        return Response(list(doctors.values("id", "first_name", "last_name", "speciality")))
 
     @action(detail=True, methods=["get"], url_path="available-slots")
     def available_slots(self, request, pk=None):
@@ -373,12 +388,16 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_queryset(self):
-        qs = Appointment.objects.select_related(
-            "doctor",
-            "patient"
-        ).prefetch_related(
-            Prefetch("attachments", queryset=AppointmentAttachment.objects.defer("content").order_by("id"))
-        ).order_by("-scheduled_at")
+        qs = Appointment.objects.order_by("-scheduled_at", "-pk")
+        if self.action != "attachment":
+            qs = qs.select_related("doctor", "patient")
+        if self.action in ("list", "retrieve", "search"):
+            qs = qs.prefetch_related(
+                Prefetch(
+                    "attachments", to_attr="report_metadata",
+                    queryset=AppointmentAttachment.objects.defer("content").order_by("id"),
+                )
+            )
 
         user = self.request.user
         if getattr(user, "role", None) == "doctor" and user.doctor_id:
@@ -397,7 +416,60 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if patient_id:
             qs = qs.filter(patient_id=patient_id)
 
+        if self.action == "list" and self.request.query_params.get("status"):
+            qs = qs.filter(status=self.request.query_params["status"])
+
         return qs
+
+    @action(detail=False, methods=["post"])
+    def search(self, request):
+        # Keep names and phone numbers out of request URLs and access logs.
+        query = AppointmentSearchSerializer(data=request.data)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        qs = self.get_queryset()
+        is_doctor = request.user.role == "doctor"
+        now = timezone.localtime()
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today = Q(scheduled_at__gte=midnight, scheduled_at__lt=midnight + timedelta(days=1))
+        period = params["period"]
+        criteria = {
+            "all": Q(), "today": today, "upcoming": Q(scheduled_at__gte=now),
+            "past": Q(scheduled_at__lt=now),
+        }[period]
+        if params["status"]:
+            criteria &= Q(status=params["status"])
+        term = params["search"]
+        if term:
+            matching = Q(appointment_code__icontains=term)
+            if is_doctor:
+                matching |= Q(patient__name__icontains=term) | Q(patient__phone__icontains=term)
+            else:
+                qs = qs.alias(full_name=Concat("doctor__first_name", Value(" "), "doctor__last_name"))
+                matching |= Q(full_name__icontains=term)
+            criteria &= matching
+
+        # Keep the doctor's totals independent of filters, using a single aggregate.
+        extra = {}
+        count = None
+        if is_doctor:
+            stats = qs.aggregate(
+                total=Count("pk"), today=Count("pk", filter=today),
+                completed=Count("pk", filter=Q(status="done")),
+                cancelled=Count("pk", filter=Q(status="cancelled")),
+                **({"matches": Count("pk", filter=criteria)} if criteria else {}),
+            )
+            count = stats.pop("matches", stats["total"])
+            extra["stats"] = stats
+
+        results = qs.filter(criteria)
+        if period == "all":
+            # Today's schedule and future visits first, then history newest first.
+            agenda = Case(When(scheduled_at__gte=midnight, then=F("scheduled_at")))
+            results = results.order_by(agenda.asc(nulls_last=True), "-scheduled_at", "-pk")
+        elif period != "past":
+            results = results.order_by("scheduled_at", "pk")
+        return page_response(results, params, self.get_serializer, count=count, **extra)
 
     @action(detail=True, methods=["get"], url_path=r"attachments/(?P<attachment_id>[0-9]+)")
     def attachment(self, request, attachment_id, pk=None):
@@ -422,7 +494,9 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
             appointment = serializer.save(patient=user)
             for report in reports:
                 report.appointment = appointment
-                report.save()
+            if reports:
+                AppointmentAttachment.objects.bulk_create(reports)
+            appointment.report_metadata = reports
             notify_doctor(
                 appointment.doctor_id, "appointment_booked",
                 f"{display_name(user)} booked an appointment for {describe_time(appointment.scheduled_at)}.",
@@ -481,7 +555,7 @@ class CaseSheetViewSet(AuditLogMixin, viewsets.ModelViewSet):
                     "complaints",
                     queryset=ChiefComplaint.objects.prefetch_related("prescriptions")
                 ),
-                "followups",
+                Prefetch("followups", queryset=FollowUp.objects.order_by("created_at", "pk")),
             )
         return qs
 
@@ -545,7 +619,7 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
         patient_id = self.kwargs.get("patient_id")
         case_sheet_id = self.kwargs.get("case_sheet_id")
 
-        qs = ChiefComplaint.objects.all().order_by("visit_at")
+        qs = ChiefComplaint.objects.prefetch_related("prescriptions").order_by("visit_at")
         if getattr(user, "role", None) == "patient":
             qs = qs.filter(case_sheet__patient=user)
         if patient_id:

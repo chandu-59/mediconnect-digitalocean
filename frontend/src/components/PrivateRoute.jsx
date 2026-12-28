@@ -14,5 +14,6 @@ export default function PrivateRoute({ children, roles }) {
     return <Navigate to="/unauthorized" replace />;
   }
 
-  return children;
+  // Discard the prior account's results and open dialogs on a cross-tab login.
+  return <React.Fragment key={user.id}>{children}</React.Fragment>;
 }

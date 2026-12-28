@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import { Api } from "../api/api";
-import { useAuth } from "../contexts/AuthContext";
 import AppointmentSlots from "./AppointmentSlots";
 
 const bookingTime = new Intl.DateTimeFormat("en-IN", {
@@ -8,7 +7,6 @@ const bookingTime = new Intl.DateTimeFormat("en-IN", {
 });
 
 export default function AppointmentForm({ onCreated }) {
-  const { user } = useAuth();
   const [doctors, setDoctors] = useState([]);
   const [doctorError, setDoctorError] = useState(false);
   const [doctor, setDoctor] = useState("");
@@ -20,7 +18,7 @@ export default function AppointmentForm({ onCreated }) {
 
   function loadDoctors() {
     setDoctorError(false);
-    Api.listDoctors().then(setDoctors).catch(() => setDoctorError(true));
+    Api.doctorChoices().then(setDoctors).catch(() => setDoctorError(true));
   }
 
   useEffect(loadDoctors, []);
@@ -53,7 +51,6 @@ export default function AppointmentForm({ onCreated }) {
     setSubmitting(true);
     try {
       const payload = new FormData();
-      payload.append("patient", user.id);
       payload.append("doctor", doctor);
       payload.append("scheduled_at", scheduledAt);
       payload.append("reason", reason);

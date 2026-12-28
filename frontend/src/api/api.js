@@ -92,6 +92,7 @@ async function http(url, options = {}, asBlob = false) {
       }
     }
   } catch (networkError) {
+    if (options.signal?.aborted) throw networkError;
     log.error(`${method} ${path} network failure`, networkError);
     throw networkError;
   }
@@ -183,6 +184,9 @@ export const Api = {
   listDoctors() {
     return http(`${API_BASE}/doctors/`);
   },
+  doctorChoices() {
+    return http(`${API_BASE}/doctors/choices/`);
+  },
   listDoctorbyId(id) {
     return http(`${API_BASE}/doctors/${id}/`);
   },
@@ -198,8 +202,10 @@ export const Api = {
   },
 
   // --- Patients ---
-  listPatients() {
-    return http(`${API_BASE}/patients/patients/`);
+  searchPatients(query, signal) {
+    return http(`${API_BASE}/patients/search/`, {
+      method: "POST", body: JSON.stringify(query), signal,
+    });
   },
   createPatient(data) {
     return http(`${API_BASE}/patients/patients/`, {
@@ -257,8 +263,14 @@ export const Api = {
   },
 
   // --- Appointments ---
-  listAppts() {
-    return http(`${API_BASE}/appointments/`);
+  searchAppointments(query, signal) {
+    return http(`${API_BASE}/appointments/search/`, {
+      method: "POST", body: JSON.stringify(query), signal,
+    });
+  },
+  approvedAppointments(patientId, signal) {
+    const query = new URLSearchParams({ patient_id: patientId, status: "approved" });
+    return http(`${API_BASE}/appointments/?${query}`, { signal });
   },
   createAppt(data) {
     return http(`${API_BASE}/appointments/`, {
@@ -271,7 +283,7 @@ export const Api = {
   },
   updateAppt(id, data) {
     return http(`${API_BASE}/appointments/${id}/`, {
-      method: "PUT",
+      method: "PATCH",
       body: JSON.stringify(data),
     });
   },
@@ -346,12 +358,8 @@ addFollowUp(caseSheetId, data) {
     body: JSON.stringify(data),
   });
 },
-listFollowUps(caseSheetId) {
-  return http(`${API_BASE}/casesheets/${caseSheetId}/followups/`);
-},
-
-getPatientTimeline(patientId) {
-  return http(`${API_BASE}/patients/${patientId}/timeline/`);
+getPatientTimeline(patientId, signal) {
+  return http(`${API_BASE}/patients/${patientId}/timeline/`, { signal, cache: "no-store" });
 },
 
 getPrescriptionHistory(patientId) {
@@ -367,12 +375,6 @@ createPrescription(complaintId, data) {
   });
 },
 
-// --- Patient Timeline (ALL patients) ---
-getAllPatientsTimeline() {
-  return http(`${API_BASE}/patients-timeline/`);
-},
-
-
 // --- Chief Complaints ---
 listChiefComplaints(patientId) {
   return http(`${API_BASE}/patients/${patientId}/chiefcomplaints/`);
@@ -386,5 +388,3 @@ createChiefComplaint(data, patientId) {
 
 
 };
-
-

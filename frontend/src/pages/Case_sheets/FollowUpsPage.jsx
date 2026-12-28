@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
+import PatientPicker from "../../components/PatientPicker";
 import Layout from "../../components/Layout";
 import { Api } from "../../api/api";
 import "../../styles/FollowUpsPage.css";
@@ -15,40 +16,24 @@ const INITIAL_FORM = {
 };
 
 export default function FollowUpsPage() {
-  const [patients, setPatients] = useState([]);
+  const [selectedPatient, setSelectedPatient] = useState(null);
   const [caseSheets, setCaseSheets] = useState([]);
   const [followUps, setFollowUps] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
 
-  const [selectedPatientId, setSelectedPatientId] = useState("");
   const [selectedCaseSheetId, setSelectedCaseSheetId] = useState("");
   const [form, setForm] = useState(INITIAL_FORM);
 
-  const [loadingPatients, setLoadingPatients] = useState(true);
   const [loadingCaseSheets, setLoadingCaseSheets] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState("");
 
-  useEffect(() => {
-    async function loadPatients() {
-      try {
-        const data = await Api.listPatients();
-        setPatients(Array.isArray(data) ? data : []);
-      } catch (err) {
-        log.error("Failed to load patients", err);
-        setError("Unable to load patients.");
-      } finally {
-        setLoadingPatients(false);
-      }
-    }
-
-    loadPatients();
-  }, []);
-
-  async function onSelectPatient(patientId) {
-    setSelectedPatientId(String(patientId));
+  async function onSelectPatient(patient) {
+    if (selectedPatient?.id === patient.id) return;
+    setSelectedPatient(patient);
+    setForm(INITIAL_FORM);
     setSelectedCaseSheetId("");
     setCaseSheets([]);
     setFollowUps([]);
@@ -58,10 +43,11 @@ export default function FollowUpsPage() {
     setLoadingCaseSheets(true);
 
     try {
-      const data = await Api.listCaseSheetsByPatient(patientId);
+      const data = await Api.listCaseSheetsByPatient(patient.id);
       setCaseSheets(Array.isArray(data) ? data : []);
     } catch (err) {
       log.error("Failed to load case sheets", err);
+      setSelectedPatient(null);
       setError("Unable to load case sheets for selected patient.");
     } finally {
       setLoadingCaseSheets(false);
@@ -69,34 +55,22 @@ export default function FollowUpsPage() {
   }
 
   async function onSelectCaseSheet(caseSheetId) {
-    setSelectedCaseSheetId(String(caseSheetId));
+    setSelectedCaseSheetId(caseSheetId);
+    setForm(INITIAL_FORM);
+    setFollowUps([]);
+    setPrescriptions([]);
     setError(null);
     setSuccess("");
+    if (!caseSheetId) return;
     setLoadingDetails(true);
 
     try {
-      const [details, fu] = await Promise.all([
-        Api.getCaseSheetById(caseSheetId),
-        Api.listFollowUps(caseSheetId),
-      ]);
-
-      setFollowUps(Array.isArray(fu) ? fu : []);
-
-      const allPrescriptions = (details?.complaints || [])
-        .flatMap((c) => c.prescriptions || [])
-        .filter((p) => p?.id);
-
-      const unique = [];
-      const seen = new Set();
-      for (const p of allPrescriptions) {
-        if (!seen.has(p.id)) {
-          seen.add(p.id);
-          unique.push(p);
-        }
-      }
-      setPrescriptions(unique);
+      const details = await Api.getCaseSheetById(caseSheetId);
+      setFollowUps(details.followups);
+      setPrescriptions(details.complaints.flatMap(c => c.prescriptions));
     } catch (err) {
       log.error("Failed to load case details", err);
+      setSelectedCaseSheetId("");
       setError("Unable to load follow-up context for selected case sheet.");
       setFollowUps([]);
       setPrescriptions([]);
@@ -111,7 +85,7 @@ export default function FollowUpsPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!selectedCaseSheetId) return;
+    if (!selectedCaseSheetId || saving || loadingDetails) return;
     setSaving(true);
     setError(null);
     setSuccess("");
@@ -121,13 +95,13 @@ export default function FollowUpsPage() {
         ...form,
         prescription: form.prescription || null,
       };
-      await Api.addFollowUp(selectedCaseSheetId, payload);
+      const created = await Api.addFollowUp(selectedCaseSheetId, payload);
+      setFollowUps(previous => [...previous, created]);
       setSuccess("Follow-up saved successfully.");
       setForm((prev) => ({
         ...INITIAL_FORM,
         date: prev.date || INITIAL_FORM.date,
       }));
-      await onSelectCaseSheet(selectedCaseSheetId);
     } catch (err) {
       log.error("Failed to save follow-up", err);
       setError(
@@ -140,11 +114,6 @@ export default function FollowUpsPage() {
       setSaving(false);
     }
   }
-
-  const selectedPatient = useMemo(
-    () => patients.find((p) => String(p.id) === selectedPatientId),
-    [patients, selectedPatientId]
-  );
 
   return (
     <Layout>
@@ -163,19 +132,8 @@ export default function FollowUpsPage() {
           <div className="followup-grid">
             <div className="form-group">
               <label className="form-label">Patient</label>
-              <select
-                className="form-input"
-                value={selectedPatientId}
-                onChange={(e) => onSelectPatient(e.target.value)}
-                disabled={loadingPatients}
-              >
-                <option value="">Select patient</option>
-                {patients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || `Patient #${p.id}`} (ID: {p.id})
-                  </option>
-                ))}
-              </select>
+              <PatientPicker value={selectedPatient} onChange={onSelectPatient}
+                disabled={loadingCaseSheets || loadingDetails || saving} />
             </div>
 
             <div className="form-group">
@@ -184,7 +142,7 @@ export default function FollowUpsPage() {
                 className="form-input"
                 value={selectedCaseSheetId}
                 onChange={(e) => onSelectCaseSheet(e.target.value)}
-                disabled={!selectedPatientId || loadingCaseSheets}
+                disabled={!selectedPatient || loadingCaseSheets || loadingDetails || saving}
               >
                 <option value="">Select case sheet</option>
                 {caseSheets.map((c) => (
@@ -212,7 +170,7 @@ export default function FollowUpsPage() {
                   value={form.date}
                   onChange={(e) => updateField("date", e.target.value)}
                   required
-                  disabled={!selectedCaseSheetId || loadingDetails}
+                  disabled={!selectedCaseSheetId || loadingDetails || saving}
                 />
               </div>
 
@@ -222,7 +180,7 @@ export default function FollowUpsPage() {
                   className="form-input"
                   value={form.prescription}
                   onChange={(e) => updateField("prescription", e.target.value)}
-                  disabled={!selectedCaseSheetId || loadingDetails}
+                  disabled={!selectedCaseSheetId || loadingDetails || saving}
                 >
                   <option value="">None</option>
                   {prescriptions.map((p) => (
@@ -241,7 +199,7 @@ export default function FollowUpsPage() {
                 value={form.patient_response}
                 onChange={(e) => updateField("patient_response", e.target.value)}
                 required
-                disabled={!selectedCaseSheetId || loadingDetails}
+                disabled={!selectedCaseSheetId || loadingDetails || saving}
               />
             </div>
 
@@ -251,7 +209,7 @@ export default function FollowUpsPage() {
                 className="form-textarea"
                 value={form.doctor_observation}
                 onChange={(e) => updateField("doctor_observation", e.target.value)}
-                disabled={!selectedCaseSheetId || loadingDetails}
+                disabled={!selectedCaseSheetId || loadingDetails || saving}
               />
             </div>
 
@@ -261,7 +219,7 @@ export default function FollowUpsPage() {
                 className="form-textarea"
                 value={form.next_plan}
                 onChange={(e) => updateField("next_plan", e.target.value)}
-                disabled={!selectedCaseSheetId || loadingDetails}
+                disabled={!selectedCaseSheetId || loadingDetails || saving}
               />
             </div>
 

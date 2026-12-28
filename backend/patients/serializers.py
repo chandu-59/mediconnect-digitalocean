@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
+from core.pagination import SearchQuerySerializer
 from .models import User
 
 
@@ -14,6 +15,16 @@ class UserSerializer(serializers.ModelSerializer):
             "date_of_birth",
             "role",      # ✅ patient / doctor / admin
         ]
+
+
+class PatientSearchSerializer(SearchQuerySerializer):
+    compact = serializers.BooleanField(default=False)
+
+
+class PatientChoiceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "name", "phone"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):

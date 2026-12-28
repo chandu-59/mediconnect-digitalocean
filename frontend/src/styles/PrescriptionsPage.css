@@ -81,94 +81,6 @@
   cursor: not-allowed;
 }
 
-.prescription-page-container .dropdown {
-  position: relative;
-}
-
-.prescription-page-container .dropdown-trigger {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  background-color: #ffffff;
-  font-size: 0.9375rem;
-  color: #6b7280;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.prescription-page-container .dropdown-trigger:hover {
-  border-color: #9ca3af;
-}
-
-.prescription-page-container .dropdown-trigger.has-value {
-  color: #1f2937;
-}
-
-.prescription-page-container .dropdown-arrow {
-  width: 20px;
-  height: 20px;
-  color: #9ca3af;
-  transition: transform 0.2s ease;
-}
-
-.prescription-page-container .dropdown-arrow.open {
-  transform: rotate(180deg);
-}
-
-.prescription-page-container .prescription-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 0.5rem);
-  left: 0;
-  right: 0;
-  max-height: 260px;
-  overflow-y: auto;
-  background-color: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-  z-index: 20;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: none;
-  transition: none;
-}
-
-.prescription-page-container .dropdown-item {
-  padding: 0.75rem 1rem;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-  border-bottom: 1px solid #f3f4f6;
-}
-
-.prescription-page-container .dropdown-item:last-child {
-  border-bottom: none;
-}
-
-.prescription-page-container .dropdown-item:hover {
-  background: #f9fafb;
-}
-
-.prescription-page-container .dropdown-item.selected {
-  background-color: #eff6ff;
-}
-
-.prescription-page-container .dropdown-item-primary {
-  font-size: 0.9375rem;
-  font-weight: 500;
-  color: #1f2937;
-}
-
-.prescription-page-container .dropdown-item-secondary {
-  font-size: 0.8125rem;
-  color: #6b7280;
-  margin-top: 0.25rem;
-}
-
 .prescription-page-container .alert {
   display: flex;
   align-items: center;
@@ -292,6 +204,8 @@
 
 .prescription-page-container .prescription-item-header h3 {
   margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   font-size: 1.0625rem;
   color: #111827;
 }
@@ -302,53 +216,6 @@
   background: #f3f4f6;
   border-radius: 9999px;
   padding: 0.25rem 0.5rem;
-}
-
-.prescription-page-container .meta-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.prescription-page-container .meta-chip {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 0.5rem 0.625rem;
-  background: #f8fafc;
-}
-
-.prescription-page-container .meta-chip-label {
-  display: block;
-  font-size: 0.6875rem;
-  color: #6b7280;
-  text-transform: uppercase;
-  margin-bottom: 0.25rem;
-}
-
-.prescription-page-container .meta-chip-value {
-  display: block;
-  font-size: 0.875rem;
-  color: #1f2937;
-  font-weight: 500;
-}
-
-.prescription-page-container .detail-block {
-  margin-top: 0.75rem;
-}
-
-.prescription-page-container .detail-block h4 {
-  margin: 0 0 0.35rem 0;
-  font-size: 0.875rem;
-  color: #374151;
-}
-
-.prescription-page-container .detail-block p {
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  color: #4b5563;
-  white-space: pre-wrap;
 }
 
 @media (max-width: 768px) {
@@ -367,19 +234,11 @@
   .prescription-page-container .stats-row {
     grid-template-columns: 1fr;
   }
-
-  .prescription-page-container .meta-grid {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 @media (max-width: 480px) {
   .prescription-page-container .prescription-item-header {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .prescription-page-container .meta-grid {
-    grid-template-columns: 1fr;
   }
 }

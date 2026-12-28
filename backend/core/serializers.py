@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.utils import timezone
 
 from .booking import slot_starts
+from .pagination import SearchQuerySerializer
 from .models import (
     Doctor,
     Availability,
@@ -173,6 +174,11 @@ class DoctorSerializer(serializers.ModelSerializer):
 # =========================
 # Appointment
 # =========================
+class AppointmentSearchSerializer(SearchQuerySerializer):
+    period = serializers.ChoiceField(choices=["all", "today", "upcoming", "past"], default="all")
+    status = serializers.ChoiceField(choices=Appointment.STATUS_CHOICES, allow_blank=True, default="")
+
+
 class AppointmentAttachmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = AppointmentAttachment
@@ -180,7 +186,17 @@ class AppointmentAttachmentSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
-    attachments = AppointmentAttachmentSerializer(many=True, read_only=True)
+    attachments = serializers.SerializerMethodField()
+
+    def get_attachments(self, appointment):
+        # Writes have no prefetch cache. Never read file bytes to render metadata.
+        reports = getattr(appointment, "report_metadata", None)
+        if reports is None:
+            reports = appointment.attachments.defer("content").order_by("id")
+        elif not reports:
+            return []
+        return AppointmentAttachmentSerializer(reports, many=True).data
+
     doctor_phone = serializers.CharField(source="doctor.phone", read_only=True)
     patient_name = serializers.CharField(
         source="patient.__str__",
@@ -226,6 +242,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
             for field in ("doctor", "patient"):
                 if field in attrs and attrs[field] != getattr(self.instance, field):
                     raise serializers.ValidationError({field: "Appointment participants cannot change."})
+
+            # Completing or cancelling an existing visit must still work after hours change.
+            # Reopening a cancelled booking, however, needs a fresh slot check.
+            if "scheduled_at" not in attrs and self.instance.status != "cancelled":
+                return attrs
 
         doctor = attrs.get("doctor") or getattr(self.instance, "doctor", None)
         scheduled_at = attrs.get("scheduled_at") or getattr(self.instance, "scheduled_at", None)
@@ -413,7 +434,7 @@ class CaseSheetTimelineSerializer(serializers.ModelSerializer):
 # Patient Timeline (Top Level)
 # =========================
 class PatientTimelineSerializer(serializers.ModelSerializer):
-    cases = serializers.SerializerMethodField()
+    cases = CaseSheetTimelineSerializer(source="case_sheets", many=True, read_only=True)
 
     class Meta:
         model = Patient
@@ -422,7 +443,3 @@ class PatientTimelineSerializer(serializers.ModelSerializer):
             "name",
             "cases",
         ]
-
-    def get_cases(self, obj):
-        # Relies on the view's prefetch, which is already ordered by -visit_date.
-        return CaseSheetTimelineSerializer(obj.case_sheets.all(), many=True).data

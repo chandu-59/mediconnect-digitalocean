@@ -511,6 +511,13 @@
   margin: 0;
 }
 
+.appt-code {
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-600);
+  overflow-wrap: anywhere;
+}
+
 /* ===== Appointment toolbar ===== */
 
 .appt-toolbar {
@@ -532,10 +539,10 @@
 
 .appt-toolbar-controls {
   display: flex;
-  flex: 1 1 320px;
+  margin-bottom: 18px;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 12px;
 }
 
@@ -551,8 +558,10 @@
   white-space: nowrap;
 }
 
-.appt-page-size select {
+.appt-toolbar-controls select {
+  max-width: 100%;
   width: auto;
+  min-height: 44px;
   padding: 8px 32px 8px 12px;
   border-radius: 8px;
   font-size: 0.9rem;
@@ -561,12 +570,12 @@
 .appt-search {
   position: relative;
   flex: 1 1 220px;
-  max-width: 400px;
+  min-width: 0;
 }
 
 .appt-search .search-input {
   width: 100%;
-  padding: 10px 40px 10px 40px;
+  padding: 10px 12px 10px 40px;
   border: 2px solid var(--gray-200);
   border-radius: 10px;
   font-size: 0.95rem;
@@ -581,19 +590,23 @@
   box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
 }
 
-.appt-search-clear {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 32px;
-  height: 32px;
-  border: 0;
-  background: none;
-  color: var(--gray-500);
-  font-size: 1.1rem;
-  line-height: 1;
+.booking-confirmation {
+  margin: 14px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.booking-confirmation button {
+  border: none;
+  padding: 6px 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 /* ===== Responsive ===== */
@@ -641,7 +654,7 @@
   }
 
   .appt-search .search-input,
-  .appt-page-size select {
+  .appt-toolbar-controls select {
     font-size: 1rem;
     min-height: 44px;
   }
@@ -741,6 +754,11 @@
   .stat-card h4 {
     font-size: 0.8rem;
     overflow-wrap: anywhere;
+  }
+
+  .appt-toolbar-controls > select {
+    flex: 1 1 125px;
+    min-width: 0;
   }
 
   .appt-toolbar .btn-primary,
