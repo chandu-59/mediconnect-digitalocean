@@ -49,30 +49,40 @@ function Toast({ notification, onOpen, onClose }) {
   );
 }
 
-function NotificationSection({ title, items, onOpen }) {
+function NotificationList({ items, onOpen }) {
   return (
-    <section className="notif-section">
-      <h4 className="notif-section-title">{title}</h4>
-      <ul className="notif-list">
-        {items.map((n) => (
-          <li key={n.id}>
-            <button
-              type="button"
-              className={`notif-item${n.is_read ? "" : " unread"}`}
-              onClick={() => onOpen(n)}
-            >
-              <span className="notif-icon" aria-hidden="true">
-                {KIND_META[n.kind]?.icon || "🔔"}
-              </span>
-              <span className="notif-item-body">
-                <span>{n.message}</span>
-                <time dateTime={n.created_at}>{formatTime(n.created_at)}</time>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul className="notif-list">
+      {items.map((n) => (
+        <li key={n.id}>
+          <button
+            type="button"
+            className={`notif-item${n.is_read ? "" : " unread"}`}
+            onClick={() => onOpen(n)}
+          >
+            <span className="notif-icon" aria-hidden="true">
+              {KIND_META[n.kind]?.icon || "🔔"}
+            </span>
+            <span className="notif-item-body">
+              <span>{n.message}</span>
+              <time dateTime={n.created_at}>{formatTime(n.created_at)}</time>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReadHistory({ items, onOpen }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <button type="button" className="notif-history-toggle" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>
+        Recent read notifications ({items.length})
+      </button>
+      {expanded && <NotificationList items={items} onOpen={onOpen} />}
+    </>
   );
 }
 
@@ -260,17 +270,14 @@ export default function NotificationCenter() {
                 <button type="button" className="notif-link-btn" onClick={refresh}>Retry</button>
               </p>
             )}
-            {items.length === 0 ? status === "ready" && (
-              <p className="notif-empty">You're all caught up.</p>
-            ) : (
-              <>
-                {unreadItems.length > 0 && (
-                  <NotificationSection title="New" items={unreadItems} onOpen={openNotification} />
-                )}
-                {readItems.length > 0 && (
-                  <NotificationSection title="Earlier" items={readItems} onOpen={openNotification} />
-                )}
-              </>
+            {status === "ready" && unreadCount === 0 && (
+              <p className="notif-empty" role="status">You're all caught up.</p>
+            )}
+            {unreadItems.length > 0 && (
+              <NotificationList items={unreadItems} onOpen={openNotification} />
+            )}
+            {readItems.length > 0 && (
+              <ReadHistory items={readItems} onOpen={openNotification} />
             )}
           </div>
         )}

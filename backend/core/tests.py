@@ -633,6 +633,21 @@ class NotificationTests(TestCase):
         )
         self.assertEqual(self._messages(self.patient), ["medikit_provided"])
 
+    def test_read_history_cannot_push_unread_notifications_out_of_the_panel(self):
+        from .views import NOTIFICATION_LIMIT
+
+        self.client.force_authenticate(self.patient)
+        inbox = self.patient.notifications
+        inbox.create(kind="medikit_provided", message="Unread")
+        for i in range(NOTIFICATION_LIMIT):
+            inbox.create(kind="medikit_provided", message=str(i), is_read=True)
+
+        data = self.client.get("/notifications/").data
+        self.assertEqual(data["unread_count"], 1)
+        self.assertEqual(len(data["notifications"]), NOTIFICATION_LIMIT)
+        self.assertEqual(data["notifications"][0]["message"], "Unread")
+        self.assertEqual(data["notifications"][1]["message"], str(NOTIFICATION_LIMIT - 1))
+
     def test_notifications_are_listed_and_read_per_user(self):
         notify_patient = self.patient.notifications.create(kind="medikit_provided", message="Hi")
         self.client.force_authenticate(self.other_patient)

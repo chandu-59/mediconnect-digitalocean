@@ -184,8 +184,10 @@ class NotificationListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        notifications = Notification.objects.filter(recipient=request.user)[:NOTIFICATION_LIMIT]
-        unread_count = Notification.objects.filter(recipient=request.user, is_read=False).count()
+        inbox = Notification.objects.filter(recipient=request.user)
+        # Apply the limit after prioritizing unread items, even when older than recent history.
+        notifications = inbox.order_by("is_read", "-created_at", "-id")[:NOTIFICATION_LIMIT]
+        unread_count = inbox.filter(is_read=False).count()
         return Response({
             "notifications": NotificationSerializer(notifications, many=True).data,
             "unread_count": unread_count,

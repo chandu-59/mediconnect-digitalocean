@@ -781,3 +781,35 @@ test("navigation and slow searches keep content stable and respect reduced motio
   await expect(page.getByText("No matching appointments.")).toBeVisible();
   expect(await search.evaluate(el => el.offsetWidth)).toBe(width);
 });
+
+test("read notifications stay collapsed until requested", async ({ page }) => {
+  let unread = true;
+  await page.route("**/notifications/read-all/", route => {
+    unread = false;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/notifications/", route => route.fulfill({ json: {
+    unread_count: unread ? 1 : 0,
+    notifications: Array.from({ length: 20 }, (_, i) => ({
+      id: 20 - i, message: "Update " + i, is_read: i > 0 || !unread,
+      kind: "appointment_status", created_at: "2026-01-01T12:00:00Z",
+    })),
+  } }));
+  await register(page, 20, true);
+  const bell = page.locator(".notif-bell");
+  await bell.tap();
+  const rows = page.locator(".notif-item");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Update 0");
+  await page.getByText("Mark all read").tap();
+  await expect(page.getByText("You're all caught up.")).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  const history = page.getByRole("button", { name: /Recent read notifications/ });
+  await expect(history).toContainText("(20)");
+  await history.tap();
+  await expect(rows).toHaveCount(20);
+  await bell.tap();
+  await bell.tap();
+  await expect(history).toHaveAttribute("aria-expanded", "false");
+  await expect(rows).toHaveCount(0);
+});
