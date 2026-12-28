@@ -140,7 +140,7 @@ const extractPhone = (phoneField) => {
   return normalizePhoneCandidate(phoneField);
 };
 
-const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at }) => {
+const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at, appointment_code}) => {
   const phoneDigitsOrUrl = extractPhone(phone);
   if (!phoneDigitsOrUrl) return null;
 
@@ -153,7 +153,8 @@ const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at }) => {
 
   const name = doctor_name || doctor?.first_name || doctor?.name || "Doctor";
   const when = scheduled_at ? ` on ${formatDateTime(scheduled_at)}` : "";
-  const message = `Hello ${name}, I am contacting regarding my appointment${when}.`;
+  const appt_code = appointment_code || "";
+  const message = `Hello ${name}, I am contacting regarding my appointment${appt_code} on ${when}.`;
 
   return `https://wa.me/${phoneDigitsOrUrl}?text=${encodeURIComponent(message)}`;
 };
@@ -447,6 +448,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                           phone: a.doctor_phone,
                           doctor_name: a.doctor_name,
                           scheduled_at: a.scheduled_at,
+                          appointment_code: a.appointment_code,
                         }) || undefined}
                         onClick={(event) => event.stopPropagation()}
                         onKeyDown={(event) => event.stopPropagation()}
