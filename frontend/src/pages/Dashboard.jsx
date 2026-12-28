@@ -154,7 +154,7 @@ const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at, appointmen
   const name = doctor_name || doctor?.first_name || doctor?.name || "Doctor";
   const when = scheduled_at ? ` on ${formatDateTime(scheduled_at)}` : "";
   const appt_code = appointment_code || "";
-  const message = `Hello ${name}, I am contacting regarding my appointment${appt_code} on ${when}.`;
+  const message = `Hello ${name}, I am contacting regarding my appointment ${appt_code}${when}.`;
 
   return `https://wa.me/${phoneDigitsOrUrl}?text=${encodeURIComponent(message)}`;
 };
