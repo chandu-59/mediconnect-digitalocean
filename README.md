@@ -31,6 +31,14 @@ npm run dev  # usually http://127.0.0.1:5173
 
 Open the app in the browser. The frontend expects the API at `http://127.0.0.1:8000` by default.
 
+## My profile
+
+Open the profile icon beside the notification bell to edit your name, phone, email, date of birth and optional address. Clear the address and save to remove it. The phone number is also your sign-in number, so changing it requires your current password. Doctors' names and contact details also update on their doctor records. The address stays private to the account.
+
+The dark mode switch applies immediately and is remembered in this browser. Changing your password signs you out and invalidates outstanding refresh tokens. Existing access tokens on other devices can remain valid until they expire (up to 15 minutes).
+
+Apply migration `patients.0003_user_address` before running the updated app.
+
 ## Medi-Kit
 
 Patients can request a kit from a doctor with whom they have a non-cancelled appointment. The selected doctor sees the request in Medi-Kit, enters medication details, and marks the kit as provided. Patients can then request renewal from the same doctor. The tracker shows the latest request, fulfillment date, and medication details; fulfilling a renewal replaces the previous medication details.

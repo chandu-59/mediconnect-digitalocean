@@ -27,7 +27,7 @@ export default function CaseSheetItem({ caseSheet }) {
         >
           <div>
             <strong>Case Sheet</strong>
-            <div style={{ fontSize: 13, color: "#6b7280" }}>
+            <div style={{ fontSize: 13, color: "var(--gray-500)" }}>
               {new Date(caseSheet.visit_date).toLocaleString()}
             </div>
           </div>
@@ -42,7 +42,7 @@ export default function CaseSheetItem({ caseSheet }) {
       {open && (
         <ModalCard title="Visits" onClose={() => setOpen(false)}>
           {complaints.length === 0 ? (
-            <p style={{ fontSize: 14, color: "#6b7280" }}>
+            <p style={{ fontSize: 14, color: "var(--gray-500)" }}>
               No visits recorded
             </p>
           ) : (
@@ -56,10 +56,10 @@ export default function CaseSheetItem({ caseSheet }) {
                   border: "1px solid #e5e7eb",
                   borderRadius: 6,
                   cursor: "pointer",
-                  background: "#f9fafb"
+                  background: "var(--gray-50)"
                 }}
               >
-                <div style={{ fontSize: 12, color: "#6b7280" }}>
+                <div style={{ fontSize: 12, color: "var(--gray-500)" }}>
                   {new Date(item.visit_at).toLocaleString()}
                 </div>
 
@@ -67,7 +67,7 @@ export default function CaseSheetItem({ caseSheet }) {
                   style={{
                     fontSize: 14,
                     fontWeight: 500,
-                    color: "#111827",
+                    color: "var(--gray-900)",
                     marginTop: 4
                   }}
                 >
@@ -107,7 +107,7 @@ export default function CaseSheetItem({ caseSheet }) {
                   maxWidth: "100%",
                   border: "1px solid #e5e7eb",
                   borderRadius: 6,
-                  background: "#fff"
+                  background: "var(--bg-card)"
                 }}
               />
             </DetailRow>
@@ -139,13 +139,13 @@ function DetailRow({ label, children }) {
       <div
         style={{
           fontSize: 12,
-          color: "#6b7280",
+          color: "var(--gray-500)",
           marginBottom: 2
         }}
       >
         {label}
       </div>
-      <div style={{ fontSize: 14, color: "#111827" }}>
+      <div style={{ fontSize: 14, color: "var(--gray-900)" }}>
         {children}
       </div>
     </div>

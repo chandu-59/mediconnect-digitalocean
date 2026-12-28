@@ -10,7 +10,8 @@ const AuthContext = createContext();
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(readSession);
   useEffect(() => watchSession(next => {
-    setSession(current => current?.token === next?.token ? current : next);
+    setSession(current => current?.token === next?.token &&
+      current?.user.name === next?.user.name && current?.user.phone === next?.user.phone ? current : next);
   }), []);
 
   const user = session?.user ?? null;
@@ -46,7 +47,16 @@ export function AuthProvider({ children }) {
     Api.logout();
   };
 
+  function updateIdentity({ id, name, phone }) {
+    const latest = readSession();
+    if (latest?.user.id !== id) return;
+    const updated = { ...latest.user, name, phone };
+    localStorage.setItem("user", JSON.stringify(updated));
+    setSession({ ...latest, user: updated });
+  }
+
   const value = {
+    updateIdentity,
     user,
     token: session?.token ?? null,
     login,         // patient login

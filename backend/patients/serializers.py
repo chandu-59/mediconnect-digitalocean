@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.utils import timezone
 from core.pagination import SearchQuerySerializer
 from .models import User
 
@@ -99,3 +101,69 @@ class LoginSerializer(serializers.Serializer):
 
         data["user"] = user
         return data
+
+class ProfileSerializer(serializers.ModelSerializer):
+    current_password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
+
+    class Meta:
+        model = User
+        fields = ["id", "role", "name", "phone", "email", "date_of_birth", "address", "current_password"]
+        read_only_fields = ["id", "role"]
+        extra_kwargs = {"name": {"allow_blank": False}}
+
+    def validate_date_of_birth(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError("Date of birth cannot be in the future.")
+        return value
+
+    def validate_address(self, value):
+        return value or None
+
+    def validate(self, attrs):
+        password = attrs.pop("current_password", "")
+        if "phone" in attrs and attrs["phone"] != self.instance.phone:
+            if not self.instance.check_password(password):
+                raise serializers.ValidationError({"current_password": "Enter your current password to change your phone number."})
+        return attrs
+
+    def update(self, instance, validated_data):
+        changed = {key: value for key, value in validated_data.items() if getattr(instance, key) != value}
+        if not changed:
+            return instance
+        for key, value in changed.items():
+            setattr(instance, key, value)
+        instance.save(update_fields=list(changed))
+        if instance.role == "doctor" and instance.doctor_id:
+            doctor = instance.doctor
+            fields = []
+            for field in ("phone", "email"):
+                if field in changed:
+                    setattr(doctor, field, changed[field])
+                    fields.append(field)
+            if "name" in changed:
+                doctor.first_name, _, doctor.last_name = instance.name.partition(" ")
+                fields.extend(["first_name", "last_name"])
+            if fields:
+                doctor.save(update_fields=fields)
+        return instance
+
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.instance.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value):
+        if value != value.strip():
+            raise serializers.ValidationError("Remove spaces at the beginning or end of the password.")
+        validate_password(value, self.instance)
+        return value
+
+    def validate(self, attrs):
+        if attrs["current_password"] == attrs["new_password"]:
+            raise serializers.ValidationError({"new_password": "Choose a different password."})
+        return attrs

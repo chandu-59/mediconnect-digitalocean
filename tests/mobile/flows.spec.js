@@ -856,3 +856,68 @@ test("rescheduling between slots hides both overlapping times on the booking scr
     await patient.close();
   }
 });
+
+test("profile edits, appearance, password change and sign-in", async ({ page }) => {
+  await register(page, 23, false);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const open = page.getByRole("button", { name: "My profile" });
+  const dialog = page.getByRole("dialog", { name: "My profile" });
+  await open.tap();
+  await dialog.getByRole("switch", { name: "Dark mode" }).tap();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await dialog.getByLabel("Full name").fill("Updated Name");
+  await dialog.getByLabel("Date of birth").fill("1990-01-02");
+  await dialog.getByLabel("Address").fill("12 Example Street");
+  await dialog.getByText("Save changes").tap();
+  await expect(dialog.getByText("Profile saved.")).toBeVisible();
+  await expect(page.getByRole("banner")).toContainText("Updated Name");
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await open.tap();
+  await expect(dialog.getByLabel("Address")).toHaveValue("12 Example Street");
+  await dialog.getByRole("button", { name: "Password", exact: true }).tap();
+  await dialog.getByLabel("Current password").fill(password);
+  await dialog.getByLabel("New password", { exact: true }).fill("updated-example-123");
+  await dialog.getByLabel("Confirm new password").fill("wrong-password");
+  await dialog.getByText("Change password").tap();
+  await expect(dialog.getByRole("alert")).toContainText("do not match");
+  await dialog.getByLabel("Confirm new password").fill("updated-example-123");
+  await dialog.getByText("Change password").tap();
+  await page.locator("[name=phone]").fill(phone(23));
+  await page.locator("#password").fill("updated-example-123");
+  await page.locator(".login-btn").tap();
+  await open.tap();
+  await dialog.getByRole("switch").tap();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await dialog.getByLabel("Close dialog").tap();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("doctors can change their sign-in number and clear a private address", async ({ page }) => {
+  await register(page, 24, true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const open = page.getByRole("button", { name: "My profile" });
+  await open.tap();
+  const dialog = page.getByRole("dialog", { name: "My profile" });
+  await dialog.getByLabel("Phone number").fill(phone(25));
+  await dialog.getByLabel("Current password to change sign-in number").fill(password);
+  await dialog.getByLabel("Address").fill("Example address");
+  const submit = dialog.getByText("Save changes");
+  await submit.tap();
+  await expect(dialog.getByText("Profile saved.")).toBeVisible();
+  await expect(dialog.getByLabel("Current password to change sign-in number")).toHaveCount(0);
+  await dialog.getByLabel("Address").fill("");
+  const result = await save(page, () => submit.tap(), "/patients/profile/", "PATCH");
+  expect(result.address).toBeNull();
+  expect(result.phone).toBe(phone(25));
+  await dialog.getByRole("switch").tap();
+  await expect(dialog).toHaveCSS("background-color", "rgb(23, 36, 56)");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".dashboard-grid")).toHaveCSS("background-color", "rgb(11, 19, 34)");
+  await page.locator(".logout-btn").click();
+  await page.getByRole("link", { name: "Doctor", exact: true }).click();
+  await login(page, 25);
+  await expect(page).toHaveURL(/dashboard$/);
+});

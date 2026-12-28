@@ -1,0 +1,91 @@
+@media screen {
+  /* Keep the original brand and status colours on filled controls. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-primary: #0b1322;
+    --bg-secondary: #111e31;
+    --bg-card: #172438;
+    --gray-50: #101c2d;
+    --gray-100: #21314a;
+    --gray-200: #32435c;
+    --gray-300: #485b76;
+    --gray-400: #91a2bb;
+    --gray-500: #aabbd2;
+    --gray-600: #b9c9df;
+    --gray-700: #d2def0;
+    --gray-800: #e3ebf7;
+    --gray-900: #f4f8ff;
+    --link-color: #93c5fd;
+    --profile-error: #fda4af;
+    --profile-success: #6ee7b7;
+  }
+
+  html[data-theme=dark] :is(body, .dashboard-grid, .login-page) {
+    background: var(--bg-primary);
+    color: var(--gray-800);
+  }
+  html[data-theme=dark] :is(.card, .stat-card, .form-container, .modal-heading, .login-card,
+    .medi-kit-card, .followup-card, .prescription-card, .complaint-form, .complaint-dropdown-menu,
+    .nav-dropdown-menu, .notif-panel, .notif-panel-header, .notif-toast, .notif-item,
+    .patient-option, .patient-picker, .appointments-table, .data-table, .data-table tbody tr,
+    .appointments-table tbody tr, .install-btn, .btn:not(.btn-primary,.btn-success,.btn-danger),
+    .list-pages button, .appointment-slots button, .appointment-details-button) {
+    background: var(--bg-card);
+    color: var(--gray-800);
+    border-color: var(--gray-200);
+  }
+  html[data-theme=dark] :is(.appointments-table thead, .appointments-table th, .notif-history-toggle,
+    .role-selector, .dropdown-trigger, .prescription-item, .history-item, .prescription-id,
+    .checkbox-label, .empty-state, .loading-state, .dropdown-item, .form-support-text,
+    .notif-item.unread, .notif-item:hover, .nav-dropdown-menu a.active, .patient-option:hover,
+    .appointments-table tbody tr:hover, .patient-picker:hover, .dropdown-item:hover) {
+    background: var(--gray-100);
+    color: var(--gray-900);
+  }
+  html[data-theme=dark] .role-selector::before { background: var(--bg-card); }
+  html[data-theme=dark] :is(.role-selector a:hover, .password-field button:hover) { background: var(--gray-200); }
+  html[data-theme=dark] :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+    color: var(--gray-900);
+    background-color: var(--gray-50);
+    border-color: var(--gray-300);
+  }
+  html[data-theme=dark] :is(input, select, textarea):focus { border-color: var(--link-color); }
+  html[data-theme=dark] :is(.login-brand, .role-selector a, .role-selector a.active, .signup-text a,
+    .password-field button, .notif-link-btn, .patient-directory td a, .form-container h3,
+    .appointments-container h3, .stat-card .stat-value, .appointment-details-button, .booking-summary,
+    .appointment-slots button strong, .slot-times button, .install-btn, .prescription-id) {
+    color: var(--link-color);
+  }
+  html[data-theme=dark] :is(.history-item p, .prescription-item-header h3, .stat-label,
+    .dropdown-item-primary, .dropdown-item-secondary, .dropdown-trigger.has-value,
+    .availability-grid label, .availability-table td, .availability-table th,
+    .availability-header p, .override-note, .nav-dropdown-menu a, .nav-dropdown-title, .notif-empty,
+    .notif-item-body time, .notif-toast-close, .patient-directory p, .patient-directory label,
+    .patient-option span, .timeline-patient div div, .form-label, .followup-subtitle, .prescription-subtitle,
+    .followup-page-header h2, .prescription-page-header h2, .medi-kit-card label, .medi-kit-details,
+    .medi-kit-popup-muted, .medi-kit-popup-empty, .list-pages, .slot-dates button span) {
+    color: var(--gray-700);
+  }
+  html[data-theme=dark] :is(.appointment-slots button:enabled:hover, .appointment-slots button[aria-pressed=true],
+    .list-pages button[aria-current], .list-pages button:enabled:hover) {
+    background: #2055c9;
+    color: white;
+    border-color: #609cff;
+  }
+  html[data-theme=dark] .appointment-slots button:is(:hover,[aria-pressed=true]) :is(strong,span) { color: white; }
+  html[data-theme=dark] :is(.dropdown-item.selected, .complaint-dropdown-menu .dropdown-item:hover,
+    .checkbox-label:hover) {
+    background: var(--gray-300);
+  }
+  html[data-theme=dark] .medi-kit-error { color: var(--profile-error); }
+  html[data-theme=dark] .medi-kit-success { color: var(--profile-success); }
+  html[data-theme=dark] .complaint-page-container {
+    --cp-bg-soft: var(--gray-50);
+    --cp-bg-card: var(--bg-card);
+    --cp-bg-accent: var(--gray-100);
+    --cp-text-strong: var(--gray-900);
+    --cp-text-body: var(--gray-700);
+    --cp-text-muted: var(--gray-600);
+    --cp-border: var(--gray-200);
+  }
+}

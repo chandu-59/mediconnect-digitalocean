@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import ProfileWindow from "./ProfileWindow";
 import NotificationCenter from "./NotificationCenter";
 import "../styles/Layout.css";
 
@@ -9,6 +10,7 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [patientMenuOpen, setPatientMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const menu = useRef(null);
@@ -46,6 +48,7 @@ export function AppShell() {
   useEffect(() => {
     setMenuOpen(false);
     setPatientMenuOpen(false);
+    setProfileOpen(false);
   }, [pathname]);
 
   return (
@@ -57,6 +60,13 @@ export function AppShell() {
         </Link>
 
         <div className="header-actions">
+          <button type="button" className="profile-toggle" aria-label="My profile" title="My profile"
+            aria-haspopup="dialog" aria-expanded={profileOpen} onClick={() => setProfileOpen(true)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
+            </svg>
+          </button>
           <NotificationCenter />
 
           <button
@@ -121,6 +131,7 @@ export function AppShell() {
         </div>
       </div>
 
+      {profileOpen && <ProfileWindow onClose={() => setProfileOpen(false)} />}
       <Suspense fallback={<main className="route-loading" role="status">Loading…</main>}>
         <Outlet />
       </Suspense>

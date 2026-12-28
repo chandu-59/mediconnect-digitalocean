@@ -28,6 +28,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     name = models.CharField(max_length=100, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
     email = models.EmailField(blank=True)
+    address = models.TextField(max_length=500, blank=True, null=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="patient")
     # nullable doctor id from core models Doctor table
     doctor = models.ForeignKey("core.Doctor", on_delete=models.SET_NULL, null=True, blank=True)

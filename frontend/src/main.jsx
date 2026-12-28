@@ -2,6 +2,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import './styles.css'
 import App from './App'
+import './styles/Theme.css'
+
+if (localStorage.getItem('appearance') === 'dark') document.documentElement.dataset.theme = 'dark'
 
 // A missing route module otherwise unmounts the entire app. A full reload
 // fetches the current entry page and restores the existing signed-in session.

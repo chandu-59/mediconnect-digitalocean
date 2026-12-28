@@ -1,13 +1,16 @@
 import logging
 
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 from django.db.models import Q
 from rest_framework.response import Response
 from rest_framework import status, generics
 from rest_framework.throttling import ScopedRateThrottle
 from .models import User
 from .serializers import (
+    ProfileSerializer, PasswordChangeSerializer,
     UserSerializer, LoginSerializer, RegisterSerializer, PatientChoiceSerializer, PatientSearchSerializer,
 )
 from .tokens import AndroidRefreshToken
@@ -115,3 +118,49 @@ class PatientListView(generics.ListCreateAPIView):
         response = super().create(request, *args, **kwargs)
         logger.info("Patient created id=%s by user_id=%s", response.data.get("id"), request.user.id)
         return response
+
+class ProfileView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = ProfileSerializer
+    throttle_scope = "login"
+    throttle_classes = [ScopedRateThrottle]
+
+    def get_throttles(self):
+        return super().get_throttles() if self.request.method == "PATCH" else []
+
+    def get(self, request):
+        return Response(self.get_serializer(request.user).data, headers={"Cache-Control": "no-store"})
+
+    @transaction.atomic
+    def patch(self, request):
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        serializer = self.get_serializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError:
+            if User.objects.filter(phone=serializer.validated_data.get("phone")).exclude(pk=user.pk).exists():
+                return Response({"phone": ["This phone number is already in use."]}, status=400)
+            raise
+        return Response(serializer.data, headers={"Cache-Control": "no-store"})
+
+
+class ChangePasswordView(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = PasswordChangeSerializer
+    throttle_scope = "login"
+    throttle_classes = [ScopedRateThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        serializer = self.get_serializer(user, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        outstanding = OutstandingToken.objects.filter(user=user, expires_at__gt=timezone.now())
+        BlacklistedToken.objects.bulk_create(
+            [BlacklistedToken(token=token) for token in outstanding], ignore_conflicts=True
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)

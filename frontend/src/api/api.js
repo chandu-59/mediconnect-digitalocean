@@ -129,6 +129,16 @@ async function http(url, options = {}, asBlob = false) {
 }
 
 export const Api = {
+  profile(signal) {
+    return http(`${API_BASE}/patients/profile/`, { signal, cache: "no-store" });
+  },
+  updateProfile(data) {
+    return http(`${API_BASE}/patients/profile/`, { method: "PATCH", body: JSON.stringify(data) });
+  },
+  changePassword(data) {
+    return http(`${API_BASE}/patients/profile/password/`, { method: "POST", body: JSON.stringify(data) });
+  },
+
   logout() {
     const refresh = localStorage.getItem("refresh");
     lastRefresh = null;
