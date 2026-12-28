@@ -7,6 +7,7 @@ export default function DoctorCard({ doctor }){
     <div className="card">
       <h3>Dr. {doctor.first_name} {doctor.last_name}</h3>
       <p style={{color:'var(--gray-500)'}}>{doctor.speciality || 'General'}</p>
+      <p>{doctor.doctor_code}</p>
       <p>{doctor.bio}</p>
       <div style={{display:'flex', gap:8, alignItems:'center'}}>
         <AvailabilityIndicator availabilities={doctor.availabilities} />

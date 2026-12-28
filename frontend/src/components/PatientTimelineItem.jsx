@@ -28,7 +28,7 @@ export default function PatientTimelineItem({ patient }) {
       <div className="timeline-patient">
         <div>
           <strong>{patient.name || "Unnamed patient"}</strong>
-          <div>ID: {patient.id} · {patient.phone}</div>
+          <div>ID: {patient.patient_code || patient.id} · {patient.phone}</div>
         </div>
         <button type="button" className="btn btn-sm btn-outline" aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}>

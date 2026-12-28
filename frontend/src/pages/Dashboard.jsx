@@ -365,12 +365,11 @@ export default function Dashboard() {
         >
           <AppointmentAttachments appointment={selectedAppointment} />
           <dl className="appointment-details-list">
-            <AppointmentDetail label="Appointment ID" value={selectedAppointment.id} />
-            <AppointmentDetail label="Appointment code" value={selectedAppointment.appointment_code} />
+            <AppointmentDetail label="Appointment ID" value={selectedAppointment.appointment_code} />
             <AppointmentDetail label="Patient" value={selectedAppointment.patient_name || user.name} />
-            <AppointmentDetail label="Patient ID" value={selectedAppointment.patient} />
+            <AppointmentDetail label="Patient ID" value={selectedAppointment.patient_code || selectedAppointment.patient} />
             <AppointmentDetail label="Doctor" value={selectedAppointment.doctor_name} />
-            <AppointmentDetail label="Doctor ID" value={selectedAppointment.doctor} />
+            <AppointmentDetail label="Doctor ID" value={selectedAppointment.doctor_code || selectedAppointment.doctor} />
             <AppointmentDetail label="Scheduled for" value={formatDateTime(selectedAppointment.scheduled_at)} />
             <AppointmentDetail label="Status" value={selectedAppointment.status} />
             <AppointmentDetail label="Reason" value={selectedAppointment.reason || "Not provided"} />
@@ -435,6 +434,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                   >
                     <td data-label="Doctor">
                       <strong>{a.doctor_name}</strong>
+                      <div className="appt-code">{a.appointment_code}</div>
                     </td>
                     <td data-label="Date & Time">{formatDateTime(a.scheduled_at)}</td>
                     <td data-label="Status">
@@ -504,6 +504,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                     <td data-label="Patient" className="appt-patient">
                       <div>
                         <strong>{a.patient_name}</strong>
+                      <div className="appt-code">{a.patient_code}</div>
                         <div className="appt-code">{a.appointment_code}</div>
                       </div>
                       <AppointmentAttachments appointment={a} />

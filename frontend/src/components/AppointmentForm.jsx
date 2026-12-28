@@ -91,7 +91,7 @@ function AppointmentForm({ onCreated }) {
           <option value="">Select doctor</option>
           {doctors.map(d => (
             <option key={d.id} value={d.id}>
-              Dr. {d.first_name} {d.last_name} ({d.speciality || "General"})
+              Dr. {d.first_name} {d.last_name} ({d.speciality || "General"}) {d.doctor_code}
             </option>
           ))}
         </select>

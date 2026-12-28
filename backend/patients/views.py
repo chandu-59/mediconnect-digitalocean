@@ -46,7 +46,10 @@ class RegisterView(generics.CreateAPIView):
 
         logger.info("Registration succeeded user_id=%s role=%s", user.id, user.role)
         return Response(
-            {"user": UserSerializer(user).data},
+            {"user": {
+                **UserSerializer(user).data,
+                "doctor_code": user.doctor.doctor_code if user.doctor_id else None,
+            }},
             status=status.HTTP_201_CREATED,
         )
 
@@ -79,6 +82,8 @@ class LoginView(generics.GenericAPIView):
                     "phone": user.phone,
                     "name": user.name,
                     "role": user.role,  # 🔑 here you get 'patient', 'doctor', or 'admin'
+                    "patient_code": user.patient_code,
+                    "doctor_code": user.doctor.doctor_code if user.doctor_id else None,
                     "doctor_id": user.doctor_id
                 },
             }
@@ -97,7 +102,7 @@ class PatientSearchView(generics.GenericAPIView):
         if term:
             patients = patients.filter(
                 Q(name__icontains=term) | Q(phone__icontains=term)
-                | Q(email__icontains=term) | Q(pk__icontains=term)
+                | Q(email__icontains=term) | Q(pk__icontains=term) | Q(patient_code__icontains=term)
             )
         serializer = PatientChoiceSerializer if params["compact"] else UserSerializer
         logger.info("Patient search user_id=%s", request.user.id)

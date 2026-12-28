@@ -69,7 +69,7 @@ export default function CaseSheetForm({ patientId, onSaved }) {
         payload = { ...form, note_mode: "typed" }
       }
 
-      const res = await Api.createCaseSheet(payload, form.patient_id)
+      const res = await Api.createCaseSheet(payload, String(form.patient_id).trim().toUpperCase())
       onSaved?.(res)
 
       window.alert("Case sheet saved successfully!")
@@ -110,7 +110,7 @@ export default function CaseSheetForm({ patientId, onSaved }) {
         {!patientId && (
           <PatientPicker value={patient} disabled={saving} onChange={selected => {
             setPatient(selected)
-            updateField("patient_id", String(selected.id))
+            updateField("patient_id", selected.patient_code || String(selected.id))
           }} />
         )}
         <label htmlFor="case-patient-id">Patient ID{!patientId && " (or enter manually)"}</label>
@@ -119,6 +119,8 @@ export default function CaseSheetForm({ patientId, onSaved }) {
           className="input"
           type="text"
           placeholder="Patient ID"
+          pattern="([Mm][Hh][Pp]_[0-9]{6,}|[0-9]+)"
+          title="Enter a patient ID such as MHP_261207 or a previous numeric ID"
           value={form.patient_id}
           onChange={(e) => {
             setPatient(null)

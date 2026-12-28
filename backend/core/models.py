@@ -1,11 +1,12 @@
+import os
 import uuid
+
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
-
-MAX_CODE_ATTEMPTS = 20
-import os
 from django.utils.text import slugify
+
+from patients.models import IdentifierSequence
 
 # -------------------------
 # Helper function to generate unique filenames for uploaded files
@@ -32,6 +33,7 @@ def complaint_scribble_upload_path(instance, filename):
 # Doctor
 # -------------------------
 class Doctor(models.Model):
+    doctor_code = models.CharField(max_length=32, unique=True, editable=False, null=True)
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     phone = models.CharField(max_length=30)  # E.164 recommended
@@ -39,6 +41,13 @@ class Doctor(models.Model):
     email = models.EmailField(blank=True)
     bio = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+
+    def save(self, *args, **kwargs):
+        if self.doctor_code:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
+            self.doctor_code = f"MHD_{IdentifierSequence.next_number('MHD'):02d}"
+            return super().save(*args, **kwargs)
 
     def whatsapp_link(self, text=""):
         digits = "".join(c for c in self.phone if c.isdigit())
@@ -125,8 +134,9 @@ class Appointment(models.Model):
         ("done", "Done"),
     ]
 
+    legacy_code = models.CharField(max_length=32, unique=True, editable=False, null=True)
     appointment_code = models.CharField(
-        max_length=14,
+        max_length=64,
         unique=True,
         editable=False
     )
@@ -157,28 +167,26 @@ class Appointment(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
-    @staticmethod
-    def _generate_code():
-        ist_time = timezone.localtime()
-        return ist_time.strftime("%d%m%y%H%M%S") + uuid.uuid4().hex[:2]
-
     def save(self, *args, **kwargs):
         if self.appointment_code:
             return super().save(*args, **kwargs)
 
-        # Only 256 suffixes exist per second, so retry on collision.
-        for _ in range(MAX_CODE_ATTEMPTS):
-            self.appointment_code = self._generate_code()
-            if Appointment.objects.filter(appointment_code=self.appointment_code).exists():
-                continue
-            try:
-                with transaction.atomic():
-                    return super().save(*args, **kwargs)
-            except IntegrityError:
-                # Another request took the code between the check and the insert.
-                if not Appointment.objects.filter(appointment_code=self.appointment_code).exists():
-                    raise
-        raise RuntimeError("Could not generate a unique appointment code.")
+        with transaction.atomic():
+            # The visit date and patient suffix are fixed at booking, even after rescheduling.
+            date_part = timezone.localdate(self.scheduled_at).strftime("%y%m%d")
+            patient_code = self.patient.patient_code if self.patient_id else None
+            suffix = patient_code[6:] if patient_code else "0000"
+            base = f"MHA_{date_part}{suffix}"
+            # Wider patient serials can also match a repeat-booking suffix.
+            while True:
+                number = IdentifierSequence.next_number(base)
+                self.appointment_code = base if number == 1 else f"{base}{number:02d}"
+                try:
+                    with transaction.atomic():
+                        return super().save(*args, **kwargs)
+                except IntegrityError:
+                    if not Appointment.objects.filter(appointment_code=self.appointment_code).exists():
+                        raise
 
     def __str__(self):
         return f"Appt → {self.doctor} @ {self.scheduled_at}"

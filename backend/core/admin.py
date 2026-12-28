@@ -3,8 +3,8 @@ from .models import *
 from patients.models import User
 @admin.register(Doctor)
 class DoctorAdmin(admin.ModelAdmin):
-    list_display = ("first_name", "last_name", "speciality", "phone", "is_active")
-    search_fields = ("first_name", "last_name", "speciality")
+    list_display = ("doctor_code", "first_name", "last_name", "speciality", "phone", "is_active")
+    search_fields = ("doctor_code", "first_name", "last_name", "speciality")
 
 
 
@@ -20,13 +20,14 @@ class DayAvailabilityOverrideAdmin(admin.ModelAdmin):
 
 @admin.register(Appointment)
 class AppointmentAdmin(admin.ModelAdmin):
-    list_display = ( "doctor", "scheduled_at", "status")
+    list_display = ("appointment_code", "doctor", "scheduled_at", "status")
+    search_fields = ("appointment_code", "legacy_code", "patient__patient_code")
     list_filter = ("status",)
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
-    list_display = ("name", "email", "phone", "role", "is_active")
-    search_fields = ("name", "email")
+    list_display = ("patient_code", "name", "email", "phone", "role", "is_active")
+    search_fields = ("patient_code", "name", "email")
     list_filter = ("role", "is_active")
 
 @admin.register(MediKit)

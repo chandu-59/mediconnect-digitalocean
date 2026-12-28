@@ -61,7 +61,7 @@ export default function MediKitPopup({ onClose }) {
           return (
             <article className="medi-kit-tile" key={kit.id}>
               <div className="medi-kit-tile-header">
-                <strong>{kit.doctor_name}</strong>
+                <strong>{kit.doctor_name} · {kit.doctor_code}</strong>
                 <span className={`medi-kit-badge medi-kit-badge-${status.tone}`}>{status.label}</span>
               </div>
               {kit.fulfilled_at && <p className="medi-kit-popup-muted">Last provided: {formatDate(kit.fulfilled_at)}</p>}

@@ -193,7 +193,7 @@ class SearchTests(TestCase):
         last = self.appointments(page_size=3, page=99)
         self.assertEqual((last["page"], last["pages"], last["count"]), (2, 2, 4))
         self.assertEqual(last["results"][0]["id"], self.visits[0].pk)
-        for term in ("RAVI", "87654", "Appt-2"):
+        for term in ("RAVI", "87654", "Appt-2", self.patient.patient_code):
             result = self.appointments(search=term, status="approved", period="today")
             self.assertEqual(result["count"], 1)
             self.assertEqual(result["results"][0]["id"], self.visits[2].pk)
@@ -220,14 +220,14 @@ class SearchTests(TestCase):
         self.assertEqual(self.client.get("/appointments/", {"patient_id": self.other.pk, "status": "approved"}).json(), [])
 
     def test_patient_directory_and_compact_search(self):
-        for term in ("ravi", "87654", "@example", str(self.patient.pk)):
+        for term in ("ravi", "87654", "@example", str(self.patient.pk), self.patient.patient_code.lower()):
             with self.assertNumQueries(2):
                 result = self.client.post("/patients/search/", {"search": term}, format="json")
             self.assertIn(self.patient.pk, [p["id"] for p in result.json()["results"]])
             self.assertIn("email", result.json()["results"][0])
         page = self.client.post("/patients/search/", {"page_size": 1, "page": 2, "compact": True}, format="json")
         self.assertEqual(page.json()["count"], 2)
-        self.assertEqual(page.json()["results"], [{"id": self.other.pk, "name": self.other.name, "phone": self.other.phone}])
+        self.assertEqual(page.json()["results"], [{"id": self.other.pk, "name": self.other.name, "phone": self.other.phone, "patient_code": self.other.patient_code}])
         self.assertEqual(self.client.post("/patients/search/", {"search": "nobody"}).json()["count"], 0)
 
     def test_invalid_queries_and_permissions(self):
@@ -251,7 +251,7 @@ class SearchTests(TestCase):
         with self.assertNumQueries(1):
             choices = self.client.get("/doctors/choices/").json()
         self.assertEqual(len(choices), 2)
-        self.assertEqual(set(choices[0]), {"id", "first_name", "last_name", "speciality"})
+        self.assertEqual(set(choices[0]), {"id", "doctor_code", "first_name", "last_name", "speciality"})
         with self.assertNumQueries(3):
             profiles = self.client.get("/doctors/").json()
         self.assertTrue(all(d["availabilities"] and d["day_availability_overrides"] for d in profiles))
@@ -446,18 +446,53 @@ class BookingSlotTests(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
 
-class AppointmentCodeTests(TestCase):
-    def test_generated_code_skips_collisions(self):
-        from unittest.mock import patch
+class IdentifierTests(TestCase):
+    def test_patient_monthly_reset_doctor_sequence_and_repeat_visits(self):
+        december = timezone.make_aware(datetime(2026, 12, 31, 23, 59))
+        with patch("django.utils.timezone.now", return_value=december):
+            doctor = Doctor.objects.create(first_name="A", last_name="Doctor", phone="9000000001")
+            self.assertEqual(doctor.doctor_code, "MHD_01")
+            for serial in range(1, 8):
+                patient = User.objects.create_user(phone=str(serial))
+                self.assertEqual(patient.patient_code, f"MHP_2612{serial:02d}")
 
-        doctor = Doctor.objects.create(first_name="A", last_name="Doctor", phone="9000000001")
-        patient = User.objects.create_user(phone="9000000002", password="x", name="P", role="patient")
-        Appointment.objects.create(
-            appointment_code="COLLIDE00000001", patient=patient, doctor=doctor, scheduled_at=timezone.now(),
+        with patch("django.utils.timezone.now", return_value=december + timedelta(minutes=1)):
+            self.assertEqual(User.objects.create_user(phone="8").patient_code, "MHP_270101")
+            self.assertEqual(Doctor.objects.create(phone="9").doctor_code, "MHD_02")
+            patient.name = "Updated"
+            patient.save()
+            self.assertEqual(patient.patient_code, "MHP_261207")
+
+        start = timezone.make_aware(datetime(2027, 1, 5, 0, 5))
+        first = Appointment.objects.create(patient=patient, doctor=doctor, scheduled_at=start)
+        self.assertEqual(first.appointment_code, "MHA_2701051207")
+        second = Appointment.objects.create(patient=patient, doctor=doctor, scheduled_at=start + timedelta(hours=2))
+        self.assertEqual(second.appointment_code, "MHA_270105120702")
+        first.scheduled_at += timedelta(days=1)
+        first.save()
+        self.assertEqual(first.appointment_code, "MHA_2701051207")
+
+    def test_no_reuse_on_delete_or_overflow(self):
+        from patients.models import IdentifierSequence
+
+        prefix = timezone.localdate().strftime("MHP_%y%m")
+        IdentifierSequence.objects.create(prefix=prefix, last_number=98)
+        last = User.objects.create_user(phone="123")
+        self.assertEqual(last.patient_code, prefix + "99")
+        last.delete()
+        self.assertEqual(User.objects.create_user(phone="456").patient_code, prefix + "100")
+
+    def test_search_by_legacy_booking_code_and_doctor_code(self):
+        doctor = Doctor.objects.create(phone="9")
+        patient = User.objects.create_user(phone="8")
+        visit = Appointment.objects.create(
+            doctor=doctor, patient=patient, scheduled_at=timezone.now(), legacy_code="old-booking"
         )
-        with patch.object(Appointment, "_generate_code", side_effect=["COLLIDE00000001", "COLLIDE00000002"]):
-            appointment = Appointment.objects.create(patient=patient, doctor=doctor, scheduled_at=timezone.now())
-        self.assertEqual(appointment.appointment_code, "COLLIDE00000002")
+        client = APIClient()
+        client.force_authenticate(patient)
+        for code in (visit.legacy_code, visit.appointment_code, doctor.doctor_code):
+            data = client.post("/appointments/search/", {"search": code}).json()
+            self.assertEqual(data["results"][0]["appointment_code"], visit.appointment_code)
 
 
 class MediKitTests(TestCase):

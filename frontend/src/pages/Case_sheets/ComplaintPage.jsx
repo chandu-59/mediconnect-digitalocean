@@ -255,7 +255,7 @@ function ComplaintForm({ patientId }) {
                 Patient ID
                 <span className="label-badge">Read-only</span>
               </label>
-              <input id="patient-id" className="form-input" type="text" value={form.patient_id} disabled />
+              <input id="patient-id" className="form-input" type="text" value={appointments[0]?.patient_code || form.patient_id} disabled />
             </div>
 
             <div className="form-group" ref={dropdownRef}>
@@ -330,7 +330,7 @@ function ComplaintForm({ patientId }) {
                             }}
                           >
                             <span className="dropdown-item-primary">
-                              {formattedDate} at {formattedTime}
+                              {formattedDate} at {formattedTime} · {appt.appointment_code}
                             </span>
                             <span className="dropdown-item-secondary">
                               {appt.reason || "Consultation"}

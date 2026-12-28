@@ -91,7 +91,7 @@ export default function PatientForm({ onCreated }) {
     >
       <h2 style={{ marginBottom: 4 }}>New Patient</h2>
 
-      {saved && <p role="status">Saved {saved.name} (ID {saved.id}).</p>}
+      {saved && <p role="status">Saved {saved.name} (ID {saved.patient_code || saved.id}).</p>}
       {error && (
         <div
           role="alert"

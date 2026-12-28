@@ -156,7 +156,7 @@ export default function FollowUpsPage() {
 
           {selectedPatient && (
             <div className="patient-pill">
-              Selected: {selectedPatient.name || "Unnamed"} (ID: {selectedPatient.id})
+              Selected: {selectedPatient.name || "Unnamed"} (ID: {selectedPatient.patient_code || selectedPatient.id})
             </div>
           )}
 

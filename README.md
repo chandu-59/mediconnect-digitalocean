@@ -31,6 +31,14 @@ npm run dev  # usually http://127.0.0.1:5173
 
 Open the app in the browser. The frontend expects the API at `http://127.0.0.1:8000` by default.
 
+## Patient, doctor and appointment IDs
+
+- Patient IDs use the month the ID was issued in IST. The seventh patient in December 2026 is `MHP_261207`. The first in January 2027 is `MHP_270101`.
+- Doctor IDs start at `MHD_01` and continue across months. Both serials use at least two digits and expand past 99.
+- For a visit on 5 January 2027, patient `MHP_261207` receives `MHA_2701051207`. The last four digits are the patient's issue month and serial. A repeated code gets a sequence suffix beginning with `02`. Rescheduling keeps the original ID.
+
+The public IDs are separate from numeric database keys. Existing patients receive IDs in the migration month, in database ID order, because historical registration dates are unavailable. Existing appointments use their scheduled date at migration. Previous booking codes remain searchable. Visits without a linked patient use `0000` for the patient portion.
+
 ## My profile
 
 Open the profile icon beside the notification bell to edit your name, phone, email, date of birth and optional address. Clear the address and save to remove it. The phone number is also your sign-in number, so changing it requires your current password. Doctors' names and contact details also update on their doctor records. The address stays private to the account.

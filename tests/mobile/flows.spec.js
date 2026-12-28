@@ -97,7 +97,7 @@ async function selectPatient(page, patient) {
   await page.getByRole("button", { name: "Select a patient" }).tap();
   const dialog = page.getByRole("dialog", { name: "Select a patient" });
   await dialog.getByRole("searchbox").fill(patient.phone);
-  await dialog.getByRole("button", { name: new RegExp("#" + patient.id + "\\)") }).tap();
+  await dialog.getByRole("button", { name: new RegExp(patient.patient_code + "\\)") }).tap();
 }
 
 async function save(page, action, endpoint, method = "POST") {
@@ -388,6 +388,8 @@ test("doctor availability, patient booking, appointment updates, notifications a
     ]);
     const appointment = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
     await expect(patient.locator(".booking-confirmation")).toContainText(appointment.appointment_code);
+    expect(appointment.appointment_code).toBe("MHA_" +
+      appointment.scheduled_at.slice(2, 10).replaceAll("-", "") + profile.patient_code.slice(6));
     expect(appointment.scheduled_at).toMatch(/T10:30:00\+05:30$/);
     await expect(dates).toBeHidden();
     await expect(patient.locator(".appointment-details-button")).toContainText("3 files");
@@ -431,7 +433,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     expect(approved.status).toBe("approved");
     await expect(doctor.locator(".appointments-table .badge.approved")).toBeVisible();
     await visit(doctor, "/patients/case-sheets/new");
-    await doctor.getByPlaceholder("Patient ID").fill(String(profile.id));
+    await doctor.getByPlaceholder("Patient ID").fill(profile.patient_code);
     await doctor.getByText("Scribble", { exact: true }).tap();
     const canvas = doctor.locator("canvas");
     await canvas.scrollIntoViewIfNeeded();
@@ -463,7 +465,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     });
     await visit(doctor, "/patients/timeline");
     await doctor.getByRole("searchbox").fill(profile.phone);
-    const record = doctor.locator(".card").filter({ hasText: "Sky Demo" }).filter({ hasText: "ID: " + profile.id }).last();
+    const record = doctor.locator(".card").filter({ hasText: "Sky Demo" }).filter({ hasText: "ID: " + profile.patient_code }).last();
     await expect(record.getByText("View Cases")).toBeVisible();
     expect(histories).toHaveLength(0);
     await record.getByText("View Cases").tap();
@@ -524,13 +526,14 @@ test("case notes, follow-up, directory, history and direct links", async ({ page
   expect(profile.name).toBe("Test Record");
   expect(profile.date_of_birth).toBe("1990-01-02");
   await visit(page, "/patients");
-  await page.locator("#patient-search").fill(phone(5));
+  expect(profile.patient_code).toMatch(/^MHP_[0-9]{6,}$/);
+  await page.locator("#patient-search").fill(profile.patient_code);
   await expect(page.locator(".search-results")).toHaveAttribute("aria-busy", "false");
   await page.getByRole("link", { name: "Test Record" }).tap();
   await expect(page).toHaveURL(/complaint$/);
   await visit(page, "/patients/case-sheets/new");
   await selectPatient(page, profile);
-  await expect(page.getByPlaceholder("Patient ID")).toHaveValue(String(profile.id));
+  await expect(page.getByPlaceholder("Patient ID")).toHaveValue(profile.patient_code);
   await page.locator("textarea").first().fill("Synthetic note");
   const sheet = await save(page, () => page.locator("form [type=submit]").tap(), "/casesheets/");
   await visit(page, "/patients/case-sheets/follow-ups");

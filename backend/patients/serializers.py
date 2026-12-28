@@ -11,6 +11,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id",
+            "patient_code",
             "phone",
             "name",
             "email",
@@ -26,7 +27,7 @@ class PatientSearchSerializer(SearchQuerySerializer):
 class PatientChoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "name", "phone"]
+        fields = ["id", "patient_code", "name", "phone"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -103,12 +104,13 @@ class LoginSerializer(serializers.Serializer):
         return data
 
 class ProfileSerializer(serializers.ModelSerializer):
+    doctor_code = serializers.CharField(source="doctor.doctor_code", read_only=True, default=None)
     current_password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
 
     class Meta:
         model = User
-        fields = ["id", "role", "name", "phone", "email", "date_of_birth", "address", "current_password"]
-        read_only_fields = ["id", "role"]
+        fields = ["id", "role", "patient_code", "doctor_code", "name", "phone", "email", "date_of_birth", "address", "current_password"]
+        read_only_fields = ["id", "role", "patient_code", "doctor_code"]
         extra_kwargs = {"name": {"allow_blank": False}}
 
     def validate_date_of_birth(self, value):

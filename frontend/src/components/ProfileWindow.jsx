@@ -78,7 +78,8 @@ export default function ProfileWindow({ onClose }) {
     <ModalCard title="My profile" onClose={onClose} className="profile-window">
       <div className="profile-identity">
         <span aria-hidden="true">{(user.name || user.phone).slice(0, 1).toUpperCase()}</span>
-        <div><strong>{user.role === "doctor" ? "Dr. " : ""}{user.name || user.phone}</strong><small>{user.role} account</small></div>
+        <div><strong>{user.role === "doctor" ? "Dr. " : ""}{user.name || user.phone}</strong><small>{user.role} account</small>
+          <strong>{profile?.patient_code || profile?.doctor_code}</strong></div>
       </div>
       <div className="profile-theme">
         <span>Dark mode</span>

@@ -1,5 +1,19 @@
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+
+
+class IdentifierSequence(models.Model):
+    """Allocate serials under a database lock in the record's save transaction."""
+    prefix = models.CharField(max_length=64, primary_key=True)
+    last_number = models.PositiveBigIntegerField(default=0)
+
+    @classmethod
+    def next_number(cls, prefix):
+        sequence, _ = cls.objects.select_for_update().get_or_create(prefix=prefix)
+        sequence.last_number += 1
+        sequence.save(update_fields=["last_number"])
+        return sequence.last_number
 
 
 class UserManager(BaseUserManager):
@@ -24,6 +38,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         ("admin", "Admin"),
     )
 
+    patient_code = models.CharField(max_length=32, unique=True, editable=False, null=True)
     phone = models.CharField(max_length=15, unique=True)
     name = models.CharField(max_length=100, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
@@ -40,6 +55,14 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
     objects = UserManager()
+
+    def save(self, *args, **kwargs):
+        if self.role != "patient" or self.patient_code:
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
+            prefix = timezone.localdate().strftime("MHP_%y%m")
+            self.patient_code = f"{prefix}{IdentifierSequence.next_number(prefix):02d}"
+            return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.phone})"

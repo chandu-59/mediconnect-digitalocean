@@ -129,7 +129,7 @@ export default function MediKitPage() {
             {kits.length === 0 && <p>No Medi-Kits tracked yet.</p>}
             {kits.map((item) => (
             <section className="medi-kit-card" key={item.id}>
-              <h3>{item.patient_name || `Patient #${item.patient}`}</h3>
+              <h3>{item.patient_name || "Patient"} · {item.patient_code || item.patient}</h3>
               <p>Phone: {item.patient_phone}</p>
               <p>Status: <strong>{kitStatus(item)}</strong></p>
               {item.requested_at && <p>Last requested: {formatDate(item.requested_at)}</p>}
@@ -149,7 +149,7 @@ export default function MediKitPage() {
           <>
             {kits.map((item) => (
               <section className="medi-kit-card" key={item.id}>
-                <p>Doctor: {item.doctor_name}</p>
+                <p>Doctor: {item.doctor_name} · {item.doctor_code}</p>
                 <p>Status: <strong>{kitStatus(item)}</strong></p>
                 {item.requested_at && <p>Last requested: {formatDate(item.requested_at)}</p>}
                 {item.fulfilled_at && <p>Last provided: {formatDate(item.fulfilled_at)}</p>}
@@ -163,7 +163,7 @@ export default function MediKitPage() {
                   <label htmlFor="kit-doctor">Request a Medi-Kit from one of your doctors</label>
                   <select id="kit-doctor" required value={doctorId} onChange={(event) => setDoctorId(event.target.value)}>
                     <option value="">Select doctor</option>
-                    {doctors.map((doctor) => <option value={doctor.id} key={doctor.id}>Dr. {doctor.first_name} {doctor.last_name}</option>)}
+                    {doctors.map((doctor) => <option value={doctor.id} key={doctor.id}>Dr. {doctor.first_name} {doctor.last_name} {doctor.doctor_code}</option>)}
                   </select>
                   <button disabled={saving} type="submit">Request Medi-Kit</button>
                 </form>

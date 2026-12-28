@@ -21,9 +21,9 @@ export default function PatientsPage() {
                 <tbody>
                   {patients.map(p => (
                     <tr key={p.id}>
-                      <td data-label="ID">{p.id}</td>
+                      <td data-label="ID">{p.patient_code || p.id}</td>
                       <td data-label="Name">
-                        <Link to={`/patients/${p.id}/complaint`}>{p.name || "Patient #" + p.id}</Link>
+                        <Link to={`/patients/${p.patient_code || p.id}/complaint`}>{p.name || "Patient " + (p.patient_code || p.id)}</Link>
                       </td>
                       <td data-label="Date of birth">{p.date_of_birth || "-"}</td>
                       <td data-label="Phone">{p.phone || "-"}</td>

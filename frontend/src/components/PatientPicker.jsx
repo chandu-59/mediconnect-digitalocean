@@ -9,7 +9,7 @@ export default function PatientPicker({ value, onChange, disabled }) {
     <>
       <button type="button" className="patient-picker" aria-haspopup="dialog"
         disabled={disabled} onClick={() => setOpen(true)}>
-        {value ? `${value.name || "Patient"} (#${value.id})` : "Select a patient"}
+        {value ? `${value.name || "Patient"} (${value.patient_code || value.id})` : "Select a patient"}
       </button>
       {open && (
         <ModalCard title="Select a patient" onClose={() => setOpen(false)}>
@@ -20,7 +20,7 @@ export default function PatientPicker({ value, onChange, disabled }) {
                   setOpen(false);
                   onChange(patient);
                 }}>
-                <strong>{patient.name || "Patient"} (#{patient.id})</strong>
+                <strong>{patient.name || "Patient"} ({patient.patient_code || patient.id})</strong>
                 <span>{patient.phone}</span>
               </button>
             ))}

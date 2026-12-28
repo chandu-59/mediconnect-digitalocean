@@ -75,7 +75,7 @@ class PatientMediKitView(APIView):
         ).exclude(status="cancelled").values("doctor_id")
         doctors = Doctor.objects.filter(
             is_active=True, pk__in=eligible_doctors
-        ).order_by("first_name", "last_name", "id").values("id", "first_name", "last_name")
+        ).order_by("first_name", "last_name", "id").values("id", "doctor_code", "first_name", "last_name")
         return Response({
             "kits": MediKitSerializer(kits, many=True).data,
             "doctors": list(doctors),
@@ -275,7 +275,7 @@ class DoctorViewSet(AuditLogMixin, viewsets.ModelViewSet):
     queryset = Doctor.objects.filter(is_active=True)
     serializer_class = DoctorSerializer
     filter_backends = [filters.SearchFilter]
-    search_fields = ["first_name", "last_name", "speciality"]
+    search_fields = ["doctor_code", "first_name", "last_name", "speciality"]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -293,7 +293,7 @@ class DoctorViewSet(AuditLogMixin, viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def choices(self, request):
         doctors = self.get_queryset().order_by("first_name", "last_name", "pk")
-        return Response(list(doctors.values("id", "first_name", "last_name", "speciality")))
+        return Response(list(doctors.values("id", "doctor_code", "first_name", "last_name", "speciality")))
 
     @action(detail=True, methods=["get"], url_path="available-slots")
     def available_slots(self, request, pk=None):
@@ -379,6 +379,14 @@ def validate_reports(uploads):
     return reports
 
 
+def patient_lookup(value, prefix=""):
+    # Numeric links from older clients remain valid.
+    text = str(value).strip()
+    if text.isdecimal() and len(text) <= 18:
+        return {prefix + "pk": int(text)}
+    return {prefix + "patient_code": text.upper()}
+
+
 class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
     serializer_class = AppointmentSerializer
     permission_classes = [IsAuthenticated]
@@ -413,10 +421,13 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         patient_id = self.request.query_params.get("patient_id")
 
         if doctor_id:
-            qs = qs.filter(doctor_id=doctor_id)
+            if doctor_id.upper().startswith("MHD_"):
+                qs = qs.filter(doctor__doctor_code=doctor_id.upper())
+            else:
+                qs = qs.filter(doctor_id=doctor_id)
 
         if patient_id:
-            qs = qs.filter(patient_id=patient_id)
+            qs = qs.filter(**patient_lookup(patient_id, "patient__"))
 
         if self.action == "list" and self.request.query_params.get("status"):
             qs = qs.filter(status=self.request.query_params["status"])
@@ -443,12 +454,12 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
             criteria &= Q(status=params["status"])
         term = params["search"]
         if term:
-            matching = Q(appointment_code__icontains=term)
+            matching = Q(appointment_code__icontains=term) | Q(legacy_code__icontains=term)
             if is_doctor:
-                matching |= Q(patient__name__icontains=term) | Q(patient__phone__icontains=term)
+                matching |= Q(patient__patient_code__icontains=term) | Q(patient__name__icontains=term) | Q(patient__phone__icontains=term)
             else:
                 qs = qs.alias(full_name=Concat("doctor__first_name", Value(" "), "doctor__last_name"))
-                matching |= Q(full_name__icontains=term)
+                matching |= Q(full_name__icontains=term) | Q(doctor__doctor_code__icontains=term)
             criteria &= matching
 
         # Keep the doctor's totals independent of filters, using a single aggregate.
@@ -550,7 +561,7 @@ class CaseSheetViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if getattr(user, "role", None) == "patient":
             qs = qs.filter(patient=user)
         if patient_id:
-            qs = qs.filter(patient_id=patient_id)
+            qs = qs.filter(**patient_lookup(patient_id, "patient__"))
         if self.action == "retrieve":
             qs = qs.prefetch_related(
                 Prefetch(
@@ -571,7 +582,7 @@ class CaseSheetViewSet(AuditLogMixin, viewsets.ModelViewSet):
             )
 
         try:
-            patient = Patient.objects.get(id=patient_id)
+            patient = Patient.objects.get(role="patient", **patient_lookup(patient_id))
         except Patient.DoesNotExist:
             return Response(
                 {"error": "Patient not found"},
@@ -625,7 +636,7 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if getattr(user, "role", None) == "patient":
             qs = qs.filter(case_sheet__patient=user)
         if patient_id:
-            qs = qs.filter(case_sheet__patient_id=patient_id)
+            qs = qs.filter(**patient_lookup(patient_id, "case_sheet__patient__"))
         if case_sheet_id:
             qs = qs.filter(case_sheet_id=case_sheet_id)
         return qs
@@ -640,7 +651,7 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
             )
 
         try:
-            patient = Patient.objects.get(id=patient_id)
+            patient = Patient.objects.get(role="patient", **patient_lookup(patient_id))
         except Patient.DoesNotExist:
             return Response(
                 {"error": "Patient not found"},

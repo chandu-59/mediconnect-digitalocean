@@ -27,6 +27,8 @@ MAX_SCRIBBLE_SIZE = 5 * 1024 * 1024
 
 
 class MediKitSerializer(serializers.ModelSerializer):
+    doctor_code = serializers.CharField(source="doctor.doctor_code", read_only=True)
+    patient_code = serializers.CharField(source="patient.patient_code", read_only=True)
     patient_name = serializers.CharField(source="patient.name", read_only=True)
     patient_phone = serializers.CharField(source="patient.phone", read_only=True)
     doctor_name = serializers.CharField(source="doctor.__str__", read_only=True)
@@ -34,7 +36,7 @@ class MediKitSerializer(serializers.ModelSerializer):
     class Meta:
         model = MediKit
         fields = [
-            "id", "patient", "patient_name", "patient_phone", "doctor", "doctor_name", "requested_at",
+            "id", "patient", "patient_code", "patient_name", "patient_phone", "doctor", "doctor_code", "doctor_name", "requested_at",
             "pending", "fulfilled_at", "medication_details",
         ]
         read_only_fields = fields
@@ -149,6 +151,7 @@ class DoctorSerializer(serializers.ModelSerializer):
         model = Doctor
         fields = [
             "id",
+            "doctor_code",
             "first_name",
             "last_name",
             "phone",
@@ -180,6 +183,8 @@ class AppointmentAttachmentSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    patient_code = serializers.CharField(source="patient.patient_code", read_only=True, default=None)
+    doctor_code = serializers.CharField(source="doctor.doctor_code", read_only=True)
     attachments = serializers.SerializerMethodField()
 
     def get_attachments(self, appointment):
@@ -207,6 +212,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "id",
             "appointment_code",
             "attachments",
+            "patient_code",
+            "doctor_code",
             "patient",
             "patient_name",
             "doctor",
@@ -423,5 +430,6 @@ class PatientTimelineSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "patient_code",
             "cases",
         ]

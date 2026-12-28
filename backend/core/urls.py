@@ -39,7 +39,7 @@ urlpatterns = router.urls + [
 
     # Patient-specific
     path(
-        'patients/<int:patient_id>/casesheets/',
+        'patients/<slug:patient_id>/casesheets/',
         CaseSheetViewSet.as_view({'get': 'list', 'post': 'create'}),
         name='patient-casesheets'
     ),
@@ -66,9 +66,9 @@ urlpatterns = router.urls + [
         name='patient-prescriptions'
     ),
 
-    path('patients/<int:patient_id>/chiefcomplaints/', 
-         ChiefComplaintViewSet.as_view({'get': 'list', 'post': 'create'}), 
-         name='chiefcomplaints/', 
+    path('patients/<slug:patient_id>/chiefcomplaints/',
+         ChiefComplaintViewSet.as_view({'get': 'list', 'post': 'create'}),
+         name='chiefcomplaints/',
          ),
     path(
         'complaints/<int:complaint_id>/prescriptions/',
