@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Doctor, Availability, DayAvailabilityOverride, Appointment
+from .models import *
 from patients.models import User
 @admin.register(Doctor)
 class DoctorAdmin(admin.ModelAdmin):
@@ -28,3 +28,13 @@ class UserAdmin(admin.ModelAdmin):
     list_display = ("name", "email", "phone", "role", "is_active")
     search_fields = ("name", "email")
     list_filter = ("role", "is_active")
+
+@admin.register(MediKit)
+class MediKitAdmin(admin.ModelAdmin):
+    list_display = ("patient", "doctor", "pending", "fulfilled_at")
+    list_filter = ("pending", "fulfilled_at")
+
+@admin.register(AppointmentAttachment)
+class AppointmentAttachmentAdmin(admin.ModelAdmin):
+    list_display = ("appointment", "file", "uploaded_at")
+    list_filter = ("uploaded_at",)
