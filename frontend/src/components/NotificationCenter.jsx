@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Api } from "../api/api";
 import { useAuth } from "../contexts/AuthContext";
 import "../styles/Notifications.css";
@@ -76,23 +76,20 @@ function NotificationSection({ title, items, onOpen }) {
   );
 }
 
-// Highest notification id already seen per user. Kept at module level so that
-// navigating between pages (which remounts Layout) does not re-toast old items.
-const seenIdByUser = new Map();
+const notificationTime = new Intl.DateTimeFormat(undefined, {
+  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+});
 
 function formatTime(value) {
-  return new Date(value).toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return notificationTime.format(new Date(value));
 }
 
 export default function NotificationCenter() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const userId = user?.id;
+  const { pathname } = useLocation();
+  const seenId = useRef(null);
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toasts, setToasts] = useState([]);
@@ -125,14 +122,10 @@ export default function NotificationCenter() {
     setItems(list);
     setUnreadCount(data.unread_count || 0);
 
-    if (!seenIdByUser.has(userId)) {
-      seenIdByUser.set(userId, newestId);
-      return;
-    }
-    const seenId = seenIdByUser.get(userId);
-    if (newestId > seenId) {
-      seenIdByUser.set(userId, newestId);
-      const fresh = list.filter((n) => n.id > seenId);
+    const previous = seenId.current;
+    seenId.current = newestId;
+    if (previous !== null && newestId > previous) {
+      const fresh = list.filter(n => n.id > previous && !n.is_read);
       setToasts((prev) => [
         ...prev,
         ...fresh.filter((n) => !prev.some((t) => t.id === n.id)),
@@ -169,6 +162,10 @@ export default function NotificationCenter() {
       window.removeEventListener("offline", poll);
     };
   }, [userId, refresh]);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return undefined;

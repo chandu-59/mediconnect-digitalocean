@@ -190,9 +190,9 @@ export const Api = {
   listDoctorbyId(id) {
     return http(`${API_BASE}/doctors/${id}/`);
   },
-  availableSlots(doctorId, start) {
+  availableSlots(doctorId, start, signal) {
     const query = start ? `?start=${encodeURIComponent(start)}` : "";
-    return http(`${API_BASE}/doctors/${doctorId}/available-slots/${query}`, { cache: "no-store" });
+    return http(`${API_BASE}/doctors/${doctorId}/available-slots/${query}`, { cache: "no-store", signal });
   },
   createDoctor(data) {
     return http(`${API_BASE}/doctors/`, {

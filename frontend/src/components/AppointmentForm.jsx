@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { memo, useCallback, useEffect, useState } from "react";
 import { Api } from "../api/api";
 import AppointmentSlots from "./AppointmentSlots";
 
@@ -6,7 +6,7 @@ const bookingTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
 });
 
-export default function AppointmentForm({ onCreated }) {
+function AppointmentForm({ onCreated }) {
   const [doctors, setDoctors] = useState([]);
   const [doctorError, setDoctorError] = useState(false);
   const [doctor, setDoctor] = useState("");
@@ -23,10 +23,10 @@ export default function AppointmentForm({ onCreated }) {
 
   useEffect(loadDoctors, []);
 
-  function selectTime(value, message = "") {
+  const selectTime = useCallback((value, message = "") => {
     setScheduledAt(value);
     setSubmitError(message);
-  }
+  }, []);
 
   function refreshSlots(message) {
     selectTime("", message);
@@ -146,3 +146,5 @@ export default function AppointmentForm({ onCreated }) {
     </form>
   );
 }
+
+export default memo(AppointmentForm);

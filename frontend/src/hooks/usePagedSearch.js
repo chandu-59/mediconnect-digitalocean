@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useState } from "react";
 
 // Only text input waits for more keystrokes. Page changes and retries run immediately.
 export default function usePagedSearch(load, initial = {}) {
@@ -14,12 +14,12 @@ export default function usePagedSearch(load, initial = {}) {
       try {
         const data = await load(request.query, signal);
         if (!Array.isArray(data?.results)) throw new Error("Invalid search response");
-        if (!signal.aborted) setResponse({ request, data });
+        if (!signal.aborted) startTransition(() => setResponse({ request, data }));
       } catch {
         if (!signal.aborted) setResponse({ request, failed: true });
       }
     }
-    const timer = request.delay ? setTimeout(run, 250) : null;
+    const timer = request.delay ? setTimeout(run, 180) : null;
     if (!request.delay) run();
     return () => {
       clearTimeout(timer);
@@ -43,6 +43,8 @@ export default function usePagedSearch(load, initial = {}) {
   return {
     query: request.query, setFilters, setPage, refresh, loading,
     failed: !loading && Boolean(response.failed),
+    // Keep the last committed page and its own labels while the next request runs.
     data: response?.data,
+    appliedQuery: response?.request.query,
   };
 }

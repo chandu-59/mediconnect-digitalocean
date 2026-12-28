@@ -72,7 +72,8 @@
 .header-progress-bar {
   height: 100%;
   background: linear-gradient(90deg, #0ea5e9, var(--cp-primary));
-  transition: width 200ms ease;
+  transform-origin: left;
+  transition: transform var(--transition-base);
 }
 
 .complaint-form {
@@ -129,7 +130,7 @@
   color: var(--cp-text-strong);
   font-size: 0.95rem;
   padding: 0.72rem 0.85rem;
-  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .complaint-page-container .form-input:hover:not(:disabled),
@@ -246,7 +247,7 @@
   gap: 0.7rem;
   padding: 0.72rem 0.85rem;
   font-size: 0.94rem;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--transition-fast);
 }
 
 .dropdown-trigger:hover {
@@ -272,7 +273,7 @@
 .dropdown-arrow {
   width: 18px;
   height: 18px;
-  transition: transform 160ms ease;
+  transition: transform var(--transition-base);
 }
 
 .dropdown-arrow.open {
@@ -301,7 +302,7 @@
   padding: 0.72rem 0.8rem;
   text-align: left;
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: background-color var(--transition-fast);
 }
 
 .dropdown-item:last-child {
@@ -339,7 +340,7 @@
   padding: 0.85rem 0.9rem;
   background: #fafcff;
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .checkbox-label:hover {
@@ -498,7 +499,7 @@
   font-weight: 700;
   cursor: pointer;
   padding: 0.62rem 0.92rem;
-  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
 }
 
 .complaint-page-container .btn:disabled {
@@ -512,8 +513,10 @@
   box-shadow: var(--cp-shadow-sm);
 }
 
-.complaint-page-container .btn-primary:hover:not(:disabled) {
-  transform: translateY(-1px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .complaint-page-container .btn-primary:hover:not(:disabled):not(:active) {
+    transform: translateY(-1px);
+  }
 }
 
 .complaint-page-container .btn-secondary {

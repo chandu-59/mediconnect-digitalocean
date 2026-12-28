@@ -12,12 +12,15 @@
   height: 40px;
   font-size: 1.1rem;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .notif-bell:hover {
   background: rgba(255, 255, 255, 0.28);
-  transform: scale(1.05);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .notif-bell:hover { transform: scale(1.04); }
 }
 
 .notif-badge {
@@ -155,7 +158,7 @@
   box-shadow: var(--shadow-lg);
   color: #1f2937;
   cursor: pointer;
-  animation: notif-slide-in 0.3s ease-out;
+  animation: notif-slide-in var(--transition-base);
 }
 
 .notif-toast-body {
@@ -184,11 +187,11 @@
 @keyframes notif-slide-in {
   from {
     opacity: 0;
-    transform: translateX(40px);
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0);
   }
 }
 

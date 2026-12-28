@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import NotificationCenter from "./NotificationCenter";
 import "../styles/Layout.css";
 
-export default function Layout({ children }) {
+// Keep navigation and its notification poll mounted while the page changes.
+export function AppShell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [patientMenuOpen, setPatientMenuOpen] = useState(false);
@@ -74,7 +75,10 @@ export default function Layout({ children }) {
         </div>
 
         <div ref={menu} id="primary-menu" onClick={event => {
-          if (event.target.closest("a")) setMenuOpen(false);
+          if (event.target.closest("a")) {
+            setMenuOpen(false);
+            setPatientMenuOpen(false);
+          }
         }} className={`header-menu ${menuOpen ? "open" : ""}`}>
           <nav className="nav-links" aria-label="Main">
             <NavLink to="/dashboard">Dashboard</NavLink>
@@ -117,7 +121,18 @@ export default function Layout({ children }) {
         </div>
       </div>
 
-      <main className="page-content">{children}</main>
+      <Suspense fallback={<main className="route-loading" role="status">Loading…</main>}>
+        <Outlet />
+      </Suspense>
     </div>
   );
+}
+
+export default function Layout({ children }) {
+  const navigation = useNavigationType();
+  useLayoutEffect(() => {
+    if (navigation !== "POP") window.scrollTo(0, 0);
+  }, [navigation]);
+
+  return <main className="page-content">{children}</main>;
 }

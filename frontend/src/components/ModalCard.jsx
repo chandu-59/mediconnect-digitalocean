@@ -1,8 +1,27 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 export default function ModalCard({ title, children, onClose, className = "" }) {
   const dialog = useRef(null);
+  const closing = useRef(false);
+
+  const dismiss = useCallback(() => {
+    if (closing.current) return;
+    const backdrop = dialog.current?.parentElement;
+    if (!backdrop?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onClose();
+      return;
+    }
+    closing.current = true;
+    dialog.current.inert = true;
+    const fade = backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 100, easing: "ease-out", fill: "forwards",
+    });
+    fade.finished.catch(() => {}).then(() => {
+      if (dialog.current) onClose();
+    });
+  }, [onClose]);
+
   useEffect(() => {
     const previous = document.activeElement;
     dialog.current.focus({ preventScroll: true });
@@ -12,18 +31,18 @@ export default function ModalCard({ title, children, onClose, className = "" }) 
   useEffect(() => {
     function handleKeyDown(event) {
       const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
-      if (event.key === "Escape" && dialogs[dialogs.length - 1] === dialog.current) onClose();
+      if (event.key === "Escape" && dialogs[dialogs.length - 1] === dialog.current) dismiss();
     }
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [dismiss]);
 
   return createPortal(
     <div
       role="presentation"
       className="modal-backdrop"
-      onClick={(event) => { event.stopPropagation(); onClose(); }}
+      onClick={(event) => { event.stopPropagation(); dismiss(); }}
     >
       <div
         ref={dialog}
@@ -36,7 +55,7 @@ export default function ModalCard({ title, children, onClose, className = "" }) 
       >
         <div className="modal-heading">
           <strong>{title}</strong>
-          <button type="button" className="btn btn-xs" onClick={onClose} aria-label="Close dialog">
+          <button type="button" className="btn btn-xs" onClick={dismiss} aria-label="Close dialog">
             ×
           </button>
         </div>

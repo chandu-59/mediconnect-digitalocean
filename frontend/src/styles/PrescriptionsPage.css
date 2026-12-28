@@ -62,7 +62,7 @@
   font-size: 0.9375rem;
   color: #1f2937;
   background-color: #ffffff;
-  transition: all 0.2s ease;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .prescription-page-container .form-input:hover:not(:disabled) {

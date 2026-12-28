@@ -216,7 +216,7 @@ function ComplaintForm({ patientId }) {
             <div className="header-progress-track" aria-hidden="true">
               <div
                 className="header-progress-bar"
-                style={{ width: `${(completedRequiredCount / 2) * 100}%` }}
+                style={{ transform: `scaleX(${completedRequiredCount / 2})` }}
               />
             </div>
           </div>

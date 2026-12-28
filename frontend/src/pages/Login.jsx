@@ -17,18 +17,47 @@ function errorMessage(error) {
 }
 
 export default function LoginPage({ doctor = false, register = false }) {
-  const { user, login, loginDoctor, signup, signupDoctor } = useAuth();
-  const navigate = useNavigate();
-  const { state } = useLocation();
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const { user } = useAuth();
   const signInPath = doctor ? "/doctor-login" : "/";
   const role = doctor ? "doctor" : "patient";
 
   // Covers successful sign-in, WebView relaunches at / and older Back entries.
   if (user) return <Navigate to="/dashboard" replace />;
 
+  return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="login-brand">
+          <img src={logo} alt="" width="44" height="44" />
+          MediConnect
+        </div>
+        <h1>{register ? "Create your account" : "Welcome back"}</h1>
+        <nav aria-label="Account type" className="role-selector" data-role={role}>
+          <NavLink replace end to={register ? "/signup" : "/"}>Patient</NavLink>
+          <NavLink replace to={register ? "/doctor-signup" : "/doctor-login"}>Doctor</NavLink>
+        </nav>
+        <LoginForm key={role + (register ? "-signup" : "-login")}
+          doctor={doctor} register={register} signInPath={signInPath} role={role} />
+        <p className="signup-text">
+          {register ? "Already registered? " : "New to MediConnect? "}
+          <Link replace to={register ? signInPath : doctor ? "/doctor-signup" : "/signup"}>
+            {register ? "Sign in" : "Create an account"}
+          </Link>
+        </p>
+        {!register && <><DownloadAppButton /><InstallAppButton /></>}
+      </section>
+    </main>
+  );
+}
+
+// A new form clears credentials and errors while the account selector stays mounted.
+function LoginForm({ doctor, register, signInPath, role }) {
+  const { login, loginDoctor, signup, signupDoctor } = useAuth();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [visible, setVisible] = useState(false);
   async function handleSubmit(event) {
     event.preventDefault();
     if (pending) return;
@@ -56,58 +85,40 @@ export default function LoginPage({ doctor = false, register = false }) {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-card">
-        <div className="login-brand">
-          <img src={logo} alt="" width="44" height="44" />
-          MediConnect
-        </div>
-        <h1>{register ? "Create your account" : "Welcome back"}</h1>
-        <nav aria-label="Account type" className="role-selector">
-          <NavLink replace end to={register ? "/signup" : "/"}>Patient</NavLink>
-          <NavLink replace to={register ? "/doctor-signup" : "/doctor-login"}>Doctor</NavLink>
-        </nav>
-        {state?.created && !error && <p role="status">Account created. Sign in to continue.</p>}
-        <form className="login-form" onSubmit={handleSubmit} aria-busy={pending}>
-          {register && (
-            <>
-              <div className="login-names">
-                <label>First name<input name="first_name" autoComplete="given-name" required /></label>
-                <label>Last name<input name="last_name" autoComplete="family-name" required /></label>
-              </div>
-              <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-            </>
-          )}
-          <label>Phone number
-            <input name="phone" type="tel" autoComplete={register ? "tel" : "username"} required />
-          </label>
-          <div>
-            <label htmlFor="password">Password</label>
-            <div className="password-field">
-              <input id="password" name="password" type={visible ? "text" : "password"}
-                autoComplete={register ? "new-password" : "current-password"}
-                minLength={register ? 8 : undefined} required />
-              <button type="button" onClick={() => setVisible(!visible)}
-                aria-label={visible ? "Hide password" : "Show password"}>
-                {visible ? "Hide" : "Show"}
-              </button>
+    <>
+      {state?.created && !error && <p role="status">Account created. Sign in to continue.</p>}
+      <form className="login-form" onSubmit={handleSubmit} aria-busy={pending}>
+        {register && (
+          <>
+            <div className="login-names">
+              <label>First name<input name="first_name" autoComplete="given-name" required /></label>
+              <label>Last name<input name="last_name" autoComplete="family-name" required /></label>
             </div>
-            {register && <small>Use at least 8 characters.</small>}
+            <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+          </>
+        )}
+        <label>Phone number
+          <input name="phone" type="tel" autoComplete={register ? "tel" : "username"} required />
+        </label>
+        <div>
+          <label htmlFor="password">Password</label>
+          <div className="password-field">
+            <input id="password" name="password" type={visible ? "text" : "password"}
+              autoComplete={register ? "new-password" : "current-password"}
+              minLength={register ? 8 : undefined} required />
+            <button type="button" onClick={() => setVisible(!visible)}
+              aria-label={visible ? "Hide password" : "Show password"}>
+              {visible ? "Hide" : "Show"}
+            </button>
           </div>
-          {error && <p role="alert">{error}</p>}
-          <button type="submit" className="login-btn" disabled={pending}>
-            {pending ? (register ? "Creating account..." : "Signing in...") :
-              register ? "Create " + role + " account" : "Sign in as " + role}
-          </button>
-        </form>
-        <p className="signup-text">
-          {register ? "Already registered? " : "New to MediConnect? "}
-          <Link replace to={register ? signInPath : doctor ? "/doctor-signup" : "/signup"}>
-            {register ? "Sign in" : "Create an account"}
-          </Link>
-        </p>
-        {!register && <><DownloadAppButton /><InstallAppButton /></>}
-      </section>
-    </main>
+          {register && <small>Use at least 8 characters.</small>}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="login-btn" disabled={pending}>
+          {pending ? (register ? "Creating account..." : "Signing in...") :
+            register ? "Create " + role + " account" : "Sign in as " + role}
+        </button>
+      </form>
+    </>
   );
 }

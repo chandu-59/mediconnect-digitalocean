@@ -41,7 +41,7 @@ function TimeOptions({ day, value, onChange }) {
           ))}
         </div>
       )}
-      <div className="slot-times">
+      <div className="slot-times" key={active}>
         {groups[active].map(slot => (
           <button key={slot} type="button" aria-pressed={value === slot}
             onClick={() => onChange(slot)}>
@@ -53,22 +53,24 @@ function TimeOptions({ day, value, onChange }) {
   );
 }
 
-export default function AppointmentSlots({ doctor, value, onChange, revision, disabled }) {
+function AppointmentSlots({ doctor, value, onChange, revision, disabled }) {
   const [pages, setPages] = useState([""]);
   const [date, setDate] = useState("");
   const [schedule, setSchedule] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const start = pages[pages.length - 1];
 
   useEffect(() => {
     let current = true;
     let timer;
-    setSchedule(null);
+    const controller = new AbortController();
+    setLoading(true);
     setFailed(false);
     async function load() {
       try {
-        const data = await Api.availableSlots(doctor, start);
+        const data = await Api.availableSlots(doctor, start, controller.signal);
         if (!current) return;
         setSchedule(data);
         // Refresh when today's earliest start passes, without polling between slots.
@@ -78,12 +80,18 @@ export default function AppointmentSlots({ doctor, value, onChange, revision, di
           if (delay > 0) timer = setTimeout(load, delay + 100);
         }
       } catch {
-        if (current) setFailed(true);
+        if (current) {
+          setSchedule(null);
+          setFailed(true);
+        }
+      } finally {
+        if (current) setLoading(false);
       }
     }
     load();
     return () => {
       current = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [doctor, start, revision, reload]);
@@ -99,13 +107,13 @@ export default function AppointmentSlots({ doctor, value, onChange, revision, di
   }, [day, value, failed, disabled, onChange]);
 
   function changePage(nextPages) {
+    setLoading(true);
     setPages(nextPages);
-    setDate("");
     onChange("");
   }
 
   return (
-    <fieldset className="appointment-slots" disabled={disabled}>
+    <fieldset className="appointment-slots" disabled={disabled || loading} aria-busy={loading}>
       <legend className="sr-only">Choose an appointment</legend>
       <div className="slot-heading">
         <span className="label">Available dates</span>
@@ -164,3 +172,5 @@ export default function AppointmentSlots({ doctor, value, onChange, revision, di
     </fieldset>
   );
 }
+
+export default React.memo(AppointmentSlots);

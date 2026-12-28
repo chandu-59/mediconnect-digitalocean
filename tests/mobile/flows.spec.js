@@ -414,7 +414,9 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await photo.getByLabel("Zoom in").tap();
     await expect(photo.getByText("150%")).toBeVisible();
     await photo.getByLabel("Close dialog").tap();
+    await expect(patient.getByLabel("Close dialog")).toHaveCount(1);
     await patient.getByLabel("Close dialog").tap();
+    await expect(patient.getByLabel("Close dialog")).toHaveCount(0);
     await visit(doctor, "/dashboard");
     await doctor.locator(".notif-bell").tap();
     await expect(doctor.locator(".notif-item").first()).toContainText("Sky");
@@ -523,7 +525,8 @@ test("case notes, follow-up, directory, history and direct links", async ({ page
   expect(profile.date_of_birth).toBe("1990-01-02");
   await visit(page, "/patients");
   await page.locator("#patient-search").fill(phone(5));
-  await page.getByText("Test Record").tap();
+  await expect(page.locator(".search-results")).toHaveAttribute("aria-busy", "false");
+  await page.getByRole("link", { name: "Test Record" }).tap();
   await expect(page).toHaveURL(/complaint$/);
   await visit(page, "/patients/case-sheets/new");
   await selectPatient(page, profile);
@@ -711,4 +714,70 @@ test("notification polling sleeps while hidden and resumes immediately", async (
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect.poll(() => calls).toBe(2);
+});
+
+test("navigation and slow searches keep content stable and respect reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await register(page, 19, true);
+  const dashboard = page.locator(".appointments-table");
+  await expect(dashboard).toBeVisible();
+  const header = await page.getByRole("banner").elementHandle();
+  const mainTop = () => page.locator("main").evaluate(el => el.offsetTop);
+  const before = await mainTop();
+  await page.getByRole("button", { name: "Open menu" }).tap();
+  await expect(page.locator("#primary-menu")).toBeVisible();
+  await page.locator(".nav-dropdown-trigger").tap();
+  const link = page.getByRole("link", { name: "Patient List" });
+  await expect(link).toBeInViewport();
+  expect(await mainTop()).toBe(before);
+
+  let releasePage, releaseSearch;
+  const loadingPage = new Promise(resolve => { releasePage = resolve; });
+  const loadingSearch = new Promise(resolve => { releaseSearch = resolve; });
+  const chunk = "**/PatientsPage-*.js";
+  await page.route(chunk, async route => {
+    await loadingPage;
+    await route.continue();
+  });
+  await page.route("**/patients/search/", async route => {
+    const search = route.request().postDataJSON().search;
+    if (search) await loadingSearch;
+    const results = search ? [] : [{ id: 1, name: "Example Patient" }];
+    await route.fulfill({ json: { results, count: results.length, page: 1, pages: 1 } });
+  });
+  try {
+    await Promise.all([page.waitForRequest(chunk), link.tap()]);
+    await expect(dashboard).toBeVisible();
+    await expect(page.locator(".route-loading")).toHaveCount(0);
+    releasePage();
+    const results = page.locator(".search-results");
+    await expect(results).toContainText("Example Patient");
+    expect(await header.evaluate(el => el.isConnected)).toBe(true);
+    await page.getByRole("searchbox").fill("unmatched");
+    await expect(results).toHaveAttribute("aria-busy", "true");
+    await expect(results).toHaveAttribute("inert", "");
+    await expect(results.locator("table")).toBeVisible();
+    releaseSearch();
+    await expect(results).toContainText("No matching patients.");
+    await expect(results).toHaveAttribute("aria-busy", "false");
+  } finally {
+    releasePage();
+    releaseSearch();
+  }
+
+  const animation = () => page.locator("main").evaluate(el => getComputedStyle(el).animationName);
+  expect(await animation()).toBe("page-enter");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animation).toBe("none");
+  expect(await page.locator("#primary-menu").evaluate(el => getComputedStyle(el).transitionDuration)).toBe("0s");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("link", { name: "Dashboard" }).tap();
+  await expect(dashboard).toBeVisible();
+  await expect(page.locator(".menu-toggle")).toBeHidden();
+  const search = page.getByRole("searchbox");
+  const width = await search.evaluate(el => el.offsetWidth);
+  await search.fill("unmatched");
+  await expect(page.getByText("No matching appointments.")).toBeVisible();
+  expect(await search.evaluate(el => el.offsetWidth)).toBe(width);
 });

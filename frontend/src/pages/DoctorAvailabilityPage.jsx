@@ -62,7 +62,7 @@ export default function DoctorAvailabilityPage() {
 
   const loadAvailabilities = async () => {
     try {
-      setLoading(true);
+      // Show the loading state only on entry. Keep both tables in place during edits.
       setError("");
       const [availabilityData, overrideData] = await Promise.all([
         Api.listAvailabilities(),
@@ -267,7 +267,7 @@ export default function DoctorAvailabilityPage() {
               Active
             </label>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={saving}>
+          <button className="btn btn-primary" type="submit" disabled={loading || saving}>
             {saving ? "Saving..." : "Add Slot"}
           </button>
         </form>
@@ -434,7 +434,7 @@ export default function DoctorAvailabilityPage() {
               Active
             </label>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={saving}>
+          <button className="btn btn-primary" type="submit" disabled={loading || saving}>
             {saving ? "Saving..." : "Add One-Day Override"}
           </button>
         </form>

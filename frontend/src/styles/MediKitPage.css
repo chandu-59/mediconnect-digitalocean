@@ -134,11 +134,11 @@
   border-left: 4px solid #2563eb;
   border-radius: 10px;
   padding: 12px 14px;
-  transition: box-shadow 0.2s ease;
+  transition: border-color var(--transition-fast);
 }
 
-.medi-kit-tile:hover {
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+@media (hover: hover) {
+  .medi-kit-tile:hover { border-color: #93b4ef; border-left-color: #2563eb; }
 }
 
 .medi-kit-tile-header {

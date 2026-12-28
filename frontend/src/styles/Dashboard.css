@@ -29,12 +29,7 @@
   border-radius: 16px;
   box-shadow: var(--shadow-md);
   border: 1px solid rgba(37, 99, 235, 0.08);
-  transition: all 0.3s ease;
   height: fit-content;
-}
-
-.form-container:hover {
-  box-shadow: var(--shadow-xl);
 }
 
 .form-container h3 {
@@ -110,7 +105,6 @@
   border: 2px solid var(--gray-200);
   border-radius: 10px;
   font-size: 1rem;
-  transition: all 0.3s ease;
   font-family: inherit;
   background: var(--gray-50);
 }
@@ -187,12 +181,14 @@
   font-size: 0.95rem;
 }
 
-.appointments-table tbody tr {
-  transition: all 0.2s ease;
-}
+@media (hover: hover) and (pointer: fine) {
+  .appointments-table tbody tr {
+    transition: background-color var(--transition-fast);
+  }
 
-.appointments-table tbody tr:hover {
-  background: linear-gradient(to right, rgba(37, 99, 235, 0.03), rgba(37, 99, 235, 0.01));
+  .appointments-table tbody tr:hover {
+    background-color: #f3f7fe;
+  }
 }
 
 @media (min-width: 861px) {
@@ -327,7 +323,6 @@
   font-weight: 600;
   text-transform: capitalize;
   letter-spacing: 0.02em;
-  transition: all 0.2s ease;
 }
 
 .badge.scheduled {
@@ -493,7 +488,6 @@
   border-radius: 14px;
   box-shadow: var(--shadow-md);
   border: 1px solid var(--gray-200);
-  transition: all 0.3s ease;
 }
 
 .stat-card h4 {
@@ -517,6 +511,15 @@
   color: var(--gray-600);
   overflow-wrap: anywhere;
 }
+
+.stat-value .skeleton {
+  display: inline-block;
+  width: 1.4em;
+  height: .8em;
+  vertical-align: middle;
+}
+
+.appointment-list { scroll-margin-top: 84px; }
 
 /* ===== Appointment toolbar ===== */
 
@@ -580,7 +583,7 @@
   border-radius: 10px;
   font-size: 0.95rem;
   background: var(--gray-50) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><path d='m21 21-4.35-4.35'/></svg>") no-repeat 12px center;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .appt-search .search-input:focus {

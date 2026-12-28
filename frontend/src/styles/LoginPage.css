@@ -11,12 +11,6 @@
   z-index: 1;
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-20px); }
-}
-
-
 .login-page {
   position: relative;
   min-height: 100vh;
@@ -69,6 +63,7 @@
 }
 
 .role-selector {
+  position: relative;
   display: flex;
   padding: 4px;
   background: #edf2fa;
@@ -76,26 +71,41 @@
   margin-bottom: 20px;
 }
 
+.role-selector::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  background: white;
+  border-radius: 9px;
+  box-shadow: 0 1px 5px #173a6424;
+  transition: transform var(--transition-base);
+}
+
+.role-selector[data-role="doctor"]::before {
+  transform: translateX(100%);
+}
+
 .role-selector a {
+  position: relative;
   flex: 1;
   text-align: center;
   color: #445671;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
   padding: 10px 0;
   border-radius: 9px;
   font-weight: 600;
   text-decoration: none;
 }
 
-.role-selector a:hover {
+.role-selector a:hover:not(.active) {
   background: #dbe7fa;
   color: #1747ac;
 }
 
-.role-selector a.active {
-  background: white;
-  color: #1747ac;
-  box-shadow: 0 1px 5px #173a6424;
-}
+.role-selector a.active { color: #1747ac; }
 
 .login-form, .login-names {
   display: grid;
