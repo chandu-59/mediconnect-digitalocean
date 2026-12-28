@@ -360,6 +360,70 @@ class BookingSlotTests(TestCase):
         self.assertEqual(self.client.get(self.url).json()["days"], [])
         self.assertEqual(Appointment.objects.count(), 1)
 
+    def test_off_grid_reschedule_blocks_both_overlapping_starts(self):
+        Availability.objects.create(doctor=self.doctor, weekday=0, start_time=time(12), end_time=time(13))
+        doctor_user = User.objects.create_user(phone="103", role="doctor", doctor=self.doctor)
+        noon = self.now.replace(hour=12, minute=0)
+        def book(minute):
+            return self.client.post("/appointments/", {
+                "doctor": self.doctor.pk, "scheduled_at": noon.replace(minute=minute).isoformat(),
+            })
+
+        original = book(0)
+        self.assertEqual(original.status_code, 201)
+        path = f"/appointments/{original.data['id']}/"
+        for minute in (5, 10):
+            self.client.force_authenticate(doctor_user)
+            moved = self.client.patch(path, {
+                "scheduled_at": noon.replace(minute=minute).isoformat(), "status": "rescheduled",
+            })
+            self.assertEqual(moved.status_code, 200)
+            self.client.force_authenticate(self.other)
+            slots = self.client.get(self.url).json()["days"][0]["slots"]
+            self.assertEqual(slots, [noon.replace(minute=m).isoformat() for m in (30, 45)])
+            for blocked in (0, 15):
+                self.assertEqual(book(blocked).status_code, 400)
+
+        self.assertEqual(book(30).status_code, 201)
+        self.client.force_authenticate(doctor_user)
+        conflict = self.client.patch(path, {"scheduled_at": noon.replace(minute=20).isoformat()})
+        self.assertEqual(conflict.status_code, 400)
+        adjacent = self.client.patch(path, {"scheduled_at": noon.replace(minute=15).isoformat()})
+        self.assertEqual(adjacent.status_code, 200)
+        self.assertEqual(self.client.patch(path, {"status": "cancelled"}).status_code, 200)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(book(15).status_code, 201)
+
+    def test_configured_duration_and_later_edits_preserve_booked_time(self):
+        doctor_user = User.objects.create_user(phone="103", role="doctor", doctor=self.doctor)
+        self.client.force_authenticate(doctor_user)
+        window = self.client.post("/availabilities/", {
+            "weekday": 0, "start_time": "12:00", "end_time": "12:55", "slot_minutes": 20,
+        }, format="json")
+        self.assertEqual(window.status_code, 201)
+        path = f"/availabilities/{window.data['id']}/"
+        for invalid in (0, -1, 56, 1.5):
+            self.assertEqual(self.client.patch(path, {"slot_minutes": invalid}, format="json").status_code, 400)
+
+        self.client.force_authenticate(self.patient)
+        def starts():
+            return [s[11:16] for s in self.client.get(self.url).json()["days"][0]["slots"]]
+
+        self.assertEqual(starts(), ["12:00", "12:20"])
+        booked = self.client.post("/appointments/", {
+            "doctor": self.doctor.pk, "scheduled_at": self.now.replace(hour=12, minute=0).isoformat(),
+            "duration_minutes": 1,
+        })
+        self.assertEqual(booked.data["duration_minutes"], 20)
+        self.client.force_authenticate(doctor_user)
+        self.assertEqual(self.client.patch(path, {"slot_minutes": 10}).status_code, 200)
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(starts(), ["12:20", "12:30", "12:40"])
+        DayAvailabilityOverride.objects.create(
+            doctor=self.doctor, date=self.today, start_time=time(12), end_time=time(13), slot_minutes=15
+        )
+        self.assertEqual(starts(), ["12:30", "12:45"])
+
     def test_booking_rechecks_slot_after_hours_change(self):
         Availability.objects.create(
             doctor=self.doctor, weekday=0, start_time=time(10), end_time=time(11)

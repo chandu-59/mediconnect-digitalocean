@@ -45,7 +45,11 @@ See [iOS installation, native builds and sandbox tests](ios/README.md). The logi
 
 Patients choose a doctor on the dashboard to see the next three available dates and the number of openings on each. The arrows show earlier or later dates. All booking times use India Standard Time (IST).
 
-Start times repeat every 15 minutes from the beginning of each active availability window. For example, 9 AM to 10 AM offers 9:00, 9:15, 9:30 and 9:45 AM. One-day overrides replace the weekly hours for that date. If all overrides on a date are inactive, the doctor is unavailable that day. Past and booked times are hidden. Cancelling a future appointment frees its start time if the doctor is still available.
+Doctors can set **Slot duration (minutes)** for each weekly window and one-day override in **Availability**. The default is 15 minutes. Slots start at the beginning of the window and must end by closing time. One-day overrides replace weekly hours for that date. If all overrides on a date are inactive, the doctor is unavailable that day.
+
+Bookings keep their original duration when hours change or a doctor reschedules them. A 15-minute visit moved to 12:10 occupies the time until 12:25, blocking both 12:00 and 12:15 on a 15-minute schedule. Another visit can start exactly when the first ends. Cancelling releases the occupied time.
+
+Migration `core.0021_configurable_slot_duration` sets existing availability windows and visits to 15 minutes.
 
 ## Finding appointments and patients
 

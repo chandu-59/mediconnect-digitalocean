@@ -17,6 +17,7 @@ const INITIAL_FORM = {
   weekday: 0,
   start_time: "",
   end_time: "",
+  slot_minutes: 15,
   is_active: true,
 };
 
@@ -27,6 +28,14 @@ const normalizeTime = (value) => {
 };
 
 const toInputTime = (value) => (value ? value.slice(0, 5) : "");
+
+function DurationInput({ form, setForm }) {
+  return (
+    <input type="number" min="1" max="1439" required aria-label="Slot duration (minutes)"
+      value={form.slot_minutes}
+      onChange={event => setForm({ ...form, slot_minutes: event.target.value })} />
+  );
+}
 
 export default function DoctorAvailabilityPage() {
   const [rows, setRows] = useState([]);
@@ -41,6 +50,7 @@ export default function DoctorAvailabilityPage() {
     date: "",
     start_time: "",
     end_time: "",
+    slot_minutes: 15,
     is_active: true,
   });
   const [editingOverrideId, setEditingOverrideId] = useState(null);
@@ -48,6 +58,7 @@ export default function DoctorAvailabilityPage() {
     date: "",
     start_time: "",
     end_time: "",
+    slot_minutes: 15,
     is_active: true,
   });
 
@@ -90,12 +101,13 @@ export default function DoctorAvailabilityPage() {
         weekday: Number(form.weekday),
         start_time: normalizeTime(form.start_time),
         end_time: normalizeTime(form.end_time),
+        slot_minutes: form.slot_minutes,
         is_active: form.is_active,
       });
       setForm(INITIAL_FORM);
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.data?.end_time?.[0] || err?.message || "Failed to create availability.");
+      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to create availability.");
     } finally {
       setSaving(false);
     }
@@ -107,6 +119,7 @@ export default function DoctorAvailabilityPage() {
       weekday: row.weekday,
       start_time: toInputTime(row.start_time),
       end_time: toInputTime(row.end_time),
+      slot_minutes: row.slot_minutes,
       is_active: row.is_active,
     });
   };
@@ -120,12 +133,13 @@ export default function DoctorAvailabilityPage() {
         weekday: Number(editForm.weekday),
         start_time: normalizeTime(editForm.start_time),
         end_time: normalizeTime(editForm.end_time),
+        slot_minutes: editForm.slot_minutes,
         is_active: editForm.is_active,
       });
       setEditingId(null);
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.data?.end_time?.[0] || err?.message || "Failed to update availability.");
+      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to update availability.");
     } finally {
       setSaving(false);
     }
@@ -154,17 +168,19 @@ export default function DoctorAvailabilityPage() {
         date: overrideForm.date,
         start_time: normalizeTime(overrideForm.start_time),
         end_time: normalizeTime(overrideForm.end_time),
+        slot_minutes: overrideForm.slot_minutes,
         is_active: overrideForm.is_active,
       });
       setOverrideForm({
         date: "",
         start_time: "",
         end_time: "",
+        slot_minutes: 15,
         is_active: true,
       });
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.data?.end_time?.[0] || err?.message || "Failed to create one-day override.");
+      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to create one-day override.");
     } finally {
       setSaving(false);
     }
@@ -176,6 +192,7 @@ export default function DoctorAvailabilityPage() {
       date: row.date,
       start_time: toInputTime(row.start_time),
       end_time: toInputTime(row.end_time),
+      slot_minutes: row.slot_minutes,
       is_active: row.is_active,
     });
   };
@@ -189,12 +206,13 @@ export default function DoctorAvailabilityPage() {
         date: editOverrideForm.date,
         start_time: normalizeTime(editOverrideForm.start_time),
         end_time: normalizeTime(editOverrideForm.end_time),
+        slot_minutes: editOverrideForm.slot_minutes,
         is_active: editOverrideForm.is_active,
       });
       setEditingOverrideId(null);
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.data?.end_time?.[0] || err?.message || "Failed to update one-day override.");
+      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to update one-day override.");
     } finally {
       setSaving(false);
     }
@@ -219,10 +237,10 @@ export default function DoctorAvailabilityPage() {
       <div className="availability-page">
         <div className="availability-header">
           <h2>Manage Availability</h2>
-          <p>Set weekly availability and optional one-day overrides for specific dates.</p>
+          <p>Set weekly hours or override a specific date. Slot duration applies to new bookings only.</p>
         </div>
 
-        {error && <div className="availability-alert">{error}</div>}
+        {error && <div className="availability-alert" role="alert">{error}</div>}
 
         <form className="availability-form card" onSubmit={onCreate}>
           <h3>Add New Weekly Slot</h3>
@@ -258,6 +276,10 @@ export default function DoctorAvailabilityPage() {
                 required
               />
             </label>
+            <label>
+              Slot duration (minutes)
+              <DurationInput form={form} setForm={setForm} />
+            </label>
             <label className="availability-toggle">
               <input
                 type="checkbox"
@@ -286,6 +308,7 @@ export default function DoctorAvailabilityPage() {
                     <th>Day</th>
                     <th>Start</th>
                     <th>End</th>
+                    <th>Duration</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -337,6 +360,13 @@ export default function DoctorAvailabilityPage() {
                             />
                           ) : (
                             toInputTime(row.end_time)
+                          )}
+                        </td>
+                        <td data-label="Duration">
+                          {isEditing ? (
+                            <DurationInput form={editForm} setForm={setEditForm} />
+                          ) : (
+                            row.slot_minutes + " min"
                           )}
                         </td>
                         <td data-label="Status">
@@ -425,6 +455,10 @@ export default function DoctorAvailabilityPage() {
                 required
               />
             </label>
+            <label>
+              Slot duration (minutes)
+              <DurationInput form={overrideForm} setForm={setOverrideForm} />
+            </label>
             <label className="availability-toggle">
               <input
                 type="checkbox"
@@ -453,6 +487,7 @@ export default function DoctorAvailabilityPage() {
                     <th>Date</th>
                     <th>Start</th>
                     <th>End</th>
+                    <th>Duration</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -499,6 +534,13 @@ export default function DoctorAvailabilityPage() {
                             />
                           ) : (
                             toInputTime(row.end_time)
+                          )}
+                        </td>
+                        <td data-label="Duration">
+                          {isEditing ? (
+                            <DurationInput form={editOverrideForm} setForm={setEditOverrideForm} />
+                          ) : (
+                            row.slot_minutes + " min"
                           )}
                         </td>
                         <td data-label="Status">

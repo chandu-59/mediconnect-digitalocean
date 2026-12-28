@@ -1,4 +1,5 @@
 import uuid
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
@@ -57,6 +58,12 @@ class Doctor(models.Model):
 # -------------------------
 # Doctor Availability
 # -------------------------
+def duration_field():
+    return models.PositiveSmallIntegerField(
+        default=15, validators=[MinValueValidator(1), MaxValueValidator(1439)]
+    )
+
+
 class Availability(models.Model):
     WEEKDAYS = [
         (0, "Mon"), (1, "Tue"), (2, "Wed"),
@@ -71,6 +78,7 @@ class Availability(models.Model):
     weekday = models.IntegerField(choices=WEEKDAYS)
     start_time = models.TimeField()
     end_time = models.TimeField()
+    slot_minutes = duration_field()
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -92,6 +100,7 @@ class DayAvailabilityOverride(models.Model):
     date = models.DateField()
     start_time = models.TimeField()
     end_time = models.TimeField()
+    slot_minutes = duration_field()
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -137,6 +146,8 @@ class Appointment(models.Model):
     )
 
     scheduled_at = models.DateTimeField()
+    # Preserve the booked length even if the doctor's hours later change.
+    duration_minutes = duration_field()
     reason = models.TextField(blank=True)
     status = models.CharField(
         max_length=20,

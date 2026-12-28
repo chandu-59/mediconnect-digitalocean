@@ -1,7 +1,10 @@
+from datetime import timedelta
+
+from django.db import transaction
 from rest_framework import serializers
 from django.utils import timezone
 
-from .booking import slot_starts
+from .booking import busy_intervals, fits_window, slot_lengths
 from .pagination import SearchQuerySerializer
 from .models import (
     Doctor,
@@ -67,7 +70,22 @@ class AvailableSlotsQuerySerializer(serializers.Serializer):
     start = serializers.DateField(required=False)
 
 
-class AvailabilitySerializer(serializers.ModelSerializer):
+class WindowSerializer(serializers.ModelSerializer):
+    slot_minutes = serializers.IntegerField(min_value=1, max_value=1439, required=False)
+
+    def validate(self, attrs):
+        start = attrs.get("start_time", getattr(self.instance, "start_time", None))
+        end = attrs.get("end_time", getattr(self.instance, "end_time", None))
+        minutes = attrs.get("slot_minutes", getattr(self.instance, "slot_minutes", 15))
+        if start and end:
+            if start >= end:
+                raise serializers.ValidationError({"end_time": "End time must be later than start time."})
+            if attrs.get("is_active", getattr(self.instance, "is_active", True)) and not fits_window(start, end, minutes):
+                raise serializers.ValidationError({"slot_minutes": "A full slot must fit within the available hours."})
+        return attrs
+
+
+class AvailabilitySerializer(WindowSerializer):
     doctor_name = serializers.CharField(
         source="doctor.__str__",
         read_only=True
@@ -82,27 +100,15 @@ class AvailabilitySerializer(serializers.ModelSerializer):
             "weekday",
             "start_time",
             "end_time",
+            "slot_minutes",
             "is_active",
         ]
         extra_kwargs = {
             "doctor": {"required": False},
         }
 
-    def validate(self, attrs):
-        attrs = super().validate(attrs)
 
-        start_time = attrs.get("start_time") or getattr(self.instance, "start_time", None)
-        end_time = attrs.get("end_time") or getattr(self.instance, "end_time", None)
-
-        if start_time and end_time and start_time >= end_time:
-            raise serializers.ValidationError(
-                {"end_time": "End time must be later than start time."}
-            )
-
-        return attrs
-
-
-class DayAvailabilityOverrideSerializer(serializers.ModelSerializer):
+class DayAvailabilityOverrideSerializer(WindowSerializer):
     doctor_name = serializers.CharField(
         source="doctor.__str__",
         read_only=True
@@ -117,24 +123,12 @@ class DayAvailabilityOverrideSerializer(serializers.ModelSerializer):
             "date",
             "start_time",
             "end_time",
+            "slot_minutes",
             "is_active",
         ]
         extra_kwargs = {
             "doctor": {"required": False},
         }
-
-    def validate(self, attrs):
-        attrs = super().validate(attrs)
-
-        start_time = attrs.get("start_time") or getattr(self.instance, "start_time", None)
-        end_time = attrs.get("end_time") or getattr(self.instance, "end_time", None)
-
-        if start_time and end_time and start_time >= end_time:
-            raise serializers.ValidationError(
-                {"end_time": "End time must be later than start time."}
-            )
-
-        return attrs
 
 
 # =========================
@@ -219,11 +213,13 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "doctor_name",
             "doctor_phone",
             "scheduled_at",
+            "duration_minutes",
             "reason",
             "status",
             "created_at",
         ]
         read_only_fields = [
+            "duration_minutes",
             "appointment_code",
             "created_at",
         ]
@@ -243,67 +239,53 @@ class AppointmentSerializer(serializers.ModelSerializer):
                 if field in attrs and attrs[field] != getattr(self.instance, field):
                     raise serializers.ValidationError({field: "Appointment participants cannot change."})
 
-            # Completing or cancelling an existing visit must still work after hours change.
-            # Reopening a cancelled booking, however, needs a fresh slot check.
-            if "scheduled_at" not in attrs and self.instance.status != "cancelled":
-                return attrs
-
-        doctor = attrs.get("doctor") or getattr(self.instance, "doctor", None)
-        scheduled_at = attrs.get("scheduled_at") or getattr(self.instance, "scheduled_at", None)
-
-        if not doctor or not scheduled_at:
-            return attrs
-
-        local_dt = timezone.localtime(scheduled_at)
-        windows = list(doctor.day_availability_overrides.filter(date=local_dt.date()))
-        if not windows:
-            windows = doctor.availabilities.filter(weekday=local_dt.weekday())
-
-        request = self.context.get("request")
-        if not self.instance and request and request.user.role == "patient":
-            is_available = doctor.is_active and scheduled_at in slot_starts(local_dt.date(), windows)
-        else:
-            # Doctors can still manage existing bookings and reschedule within working hours.
-            slot_time = local_dt.time().replace(second=0, microsecond=0)
-            is_available = any(
-                window.is_active and window.start_time <= slot_time <= window.end_time
-                for window in windows
-            )
-
-        if not is_available:
-            raise serializers.ValidationError(
-                {
-                    "scheduled_at": (
-                        "Doctor is unavailable at this time. "
-                        "If there is a one-day override, only that day's slots are valid."
-                    )
-                }
-            )
-
-        if self.instance:
-            self.check_conflict(doctor, scheduled_at)
         return attrs
 
+    def check_slot(self, doctor, scheduled_at, visit=None):
+        local = timezone.localtime(scheduled_at)
+        windows = list(doctor.day_availability_overrides.filter(date=local.date()))
+        if not windows:
+            windows = list(doctor.availabilities.filter(weekday=local.weekday()))
+
+        request = self.context.get("request")
+        if not visit and request and request.user.role == "patient":
+            minutes = slot_lengths(local.date(), windows).get(local) if doctor.is_active else None
+        else:
+            # A doctor can start between grid times. Keep the visit's original duration.
+            minutes = max((
+                visit.duration_minutes if visit else window.slot_minutes
+                for window in windows
+                if window.is_active and window.start_time <= local.time()
+                and fits_window(local.time(), window.end_time, visit.duration_minutes if visit else window.slot_minutes)
+            ), default=None)
+
+        if not minutes:
+            raise serializers.ValidationError({
+                "scheduled_at": "The full appointment must fit within the doctor's available hours."
+            })
+
+        end = scheduled_at + timedelta(minutes=minutes)
+        if any(busy_intervals(doctor, scheduled_at, end, visit.pk if visit else None)):
+            raise serializers.ValidationError({
+                "scheduled_at": "This slot is already booked for the doctor. Please choose another time."
+            })
+        return minutes
+
     def create(self, validated_data):
-        # perform_create is atomic. Serialize competing bookings before checking the start.
+        # perform_create holds the transaction through the conflict check and insert.
         doctor_id = validated_data.get("doctor_id") or validated_data["doctor"].pk
         doctor = Doctor.objects.select_for_update().get(pk=doctor_id)
-        self.check_conflict(doctor, validated_data["scheduled_at"])
+        validated_data["duration_minutes"] = self.check_slot(doctor, validated_data["scheduled_at"])
         return super().create(validated_data)
 
-    def check_conflict(self, doctor, scheduled_at):
-        overlapping = doctor.appointments.filter(scheduled_at=scheduled_at).exclude(status="cancelled")
-        if self.instance:
-            overlapping = overlapping.exclude(pk=self.instance.pk)
-        if overlapping.exists():
-            raise serializers.ValidationError(
-                {
-                    "scheduled_at": (
-                        "This slot is already booked for the doctor. "
-                        "Please choose another time."
-                    )
-                }
-            )
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        doctor = Doctor.objects.select_for_update().get(pk=instance.doctor_id)
+        instance.refresh_from_db()
+        reopening = instance.status == "cancelled" and validated_data.get("status", "cancelled") != "cancelled"
+        if "scheduled_at" in validated_data or reopening:
+            self.check_slot(doctor, validated_data.get("scheduled_at", instance.scheduled_at), instance)
+        return super().update(instance, validated_data)
 
 
 # =========================

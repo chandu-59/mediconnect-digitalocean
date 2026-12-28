@@ -526,7 +526,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                           aria-label={`Reschedule appointment for ${a.patient_name}`}
                           disabled={!!saving[a.id]}
                         />
-                        <small>Edit to reschedule in IST</small>
+                        <small>{a.duration_minutes} min · Edit to reschedule in IST</small>
                       </div>
                       {rowError[a.id] && <div className="row-error" role="alert">{rowError[a.id]}</div>}
                     </td>

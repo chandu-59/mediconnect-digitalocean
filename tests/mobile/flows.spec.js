@@ -569,9 +569,12 @@ test("one-day availability override create, edit, delete and menu", async ({ pag
   await override.locator("input[type=date]").fill(date);
   await override.locator("input[type=time]").first().fill("14:00");
   await override.locator("input[type=time]").last().fill("16:00");
+  await override.getByLabel("Slot duration (minutes)").fill("20");
   const row = await save(page, () => override.locator("[type=submit]").tap(), endpoint);
   await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.getByText("20 min", { exact: true })).toBeVisible();
   await page.getByText("Edit", { exact: true }).tap();
+  await page.locator("table").getByLabel("Slot duration (minutes)").fill("30");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const saveButton = page.getByText("Save", { exact: true });
   await saveButton.scrollIntoViewIfNeeded();
@@ -579,6 +582,7 @@ test("one-day availability override create, edit, delete and menu", async ({ pag
   await page.locator("table input[type=time]").last().fill("17:30");
   const changed = await save(page, () => page.getByText("Save", { exact: true }).tap(), endpoint, "PATCH");
   expect(changed.end_time).toBe("17:30:00");
+  expect(changed.slot_minutes).toBe(30);
   await save(page, () => page.getByText("Delete", { exact: true }).tap(), endpoint + row.id, "DELETE");
   await expect(page.getByText(/No one-day overrides yet/)).toBeVisible();
 });
@@ -812,4 +816,43 @@ test("read notifications stay collapsed until requested", async ({ page }) => {
   await bell.tap();
   await expect(history).toHaveAttribute("aria-expanded", "false");
   await expect(rows).toHaveCount(0);
+});
+
+test("rescheduling between slots hides both overlapping times on the booking screen", async ({ page, browser }, info) => {
+  const doctor = await register(page, 21, true);
+  const headers = { Authorization: "Bearer " + await page.evaluate(() => localStorage.token) };
+  await visit(page, "/doctor/availability");
+  const weekly = page.locator("form").first();
+  await weekly.locator("input[type=time]").first().fill("12:00");
+  await weekly.locator("input[type=time]").last().fill("13:00");
+  await expect(weekly.getByLabel("Slot duration (minutes)")).toHaveValue("15");
+  await save(page, () => weekly.locator("[type=submit]").tap(), "/availabilities/");
+
+  const patient = await browser.newPage({ ...info.project.use, baseURL: "http://127.0.0.1:8765", timezoneId: "Asia/Kolkata" });
+  try {
+    await patient.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:8765"
+      ? route.continue() : route.abort());
+    await register(patient, 22, false);
+    const chooseDay = async () => {
+      await patient.locator("[name=doctor]").selectOption(String(doctor.doctor_id));
+      await patient.getByRole("group", { name: "Available dates" }).getByRole("button").nth(1).tap();
+    };
+    await chooseDay();
+    const times = patient.locator(".slot-times button");
+    await expect(times).toHaveText(["12:00 PM", "12:15 PM", "12:30 PM", "12:45 PM"]);
+    await times.first().tap();
+    await patient.locator("[name=reason]").fill("Test booking");
+    const booking = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
+    for (const minute of ["05", "10"]) {
+      const response = await page.request.patch("/appointments/" + booking.id + "/", {
+        headers, data: { status: "rescheduled", scheduled_at: booking.scheduled_at.slice(0, 10) + "T12:" + minute + ":00+05:30" },
+      });
+      expect(response.status()).toBe(200);
+      await patient.reload();
+      await chooseDay();
+      await expect(times).toHaveText(["12:30 PM", "12:45 PM"]);
+    }
+  } finally {
+    await patient.close();
+  }
 });

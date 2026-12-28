@@ -37,13 +37,19 @@
 
 .availability-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
   gap: 10px;
   margin-bottom: 12px;
 }
 
-.override-grid {
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
+.availability-grid input[type="number"],
+.availability-table input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.availability-table input[type="number"] {
+  max-width: 7rem;
 }
 
 .availability-grid label {
