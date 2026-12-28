@@ -36,5 +36,5 @@ class MediKitAdmin(admin.ModelAdmin):
 
 @admin.register(AppointmentAttachment)
 class AppointmentAttachmentAdmin(admin.ModelAdmin):
-    list_display = ("appointment", "file", "uploaded_at")
+    list_display = ("appointment", "uploaded_at")
     list_filter = ("uploaded_at",)
