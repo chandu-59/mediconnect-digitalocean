@@ -183,6 +183,7 @@
 }
 
 .nav-links > a,
+.menu-tour,
 .nav-dropdown-trigger {
   display: flex;
   align-items: center;
@@ -203,6 +204,7 @@
 }
 
 .nav-links > a:hover,
+.menu-tour:hover,
 .nav-dropdown-trigger:hover,
 .nav-dropdown-trigger[aria-expanded="true"] {
   background: #1e3a8a;
@@ -347,7 +349,7 @@
     font-size: 1.25rem;
   }
 
-  .menu-toggle {
+  .menu-toggle, .menu-tour {
     display: none;
   }
 

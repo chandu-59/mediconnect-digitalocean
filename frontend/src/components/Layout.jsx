@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-rou
 import { useAuth } from "../contexts/AuthContext";
 import ProfileWindow from "./ProfileWindow";
 import NotificationCenter from "./NotificationCenter";
+import { useTour } from "./TourGuide";
 import "../styles/Layout.css";
 
 // Keep navigation and its notification poll mounted while the page changes.
@@ -13,6 +14,7 @@ export function AppShell() {
   const [appointmentUpdate, setAppointmentUpdate] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const requestTour = useTour();
 
   const menu = useRef(null);
   const toggle = useRef(null);
@@ -124,6 +126,13 @@ export function AppShell() {
                   </div>
                 </div>
               </>
+            )}
+            {pathname === "/dashboard" && (
+              <button type="button" className="menu-tour" aria-haspopup="dialog" onClick={() => {
+                setMenuOpen(false);
+                setPatientMenuOpen(false);
+                requestTour(toggle.current);
+              }}>Dashboard tour</button>
             )}
           </nav>
 

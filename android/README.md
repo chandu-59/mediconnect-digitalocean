@@ -13,6 +13,12 @@ The app adds what a plain WebView lacks:
 
 It needs an internet connection and Android 8.0 or later.
 
+## Dashboard tour
+
+Tap the little doctor in the bottom-right corner of any page, then choose **Start tour** or **Not now**. The tour highlights controls on the current page and leaves any entries intact. Choose **Skip tour** to stop at any step. On the dashboard you can also open the invitation from **☰ → Dashboard tour** or **Tour** beside the appointments heading. If the app was open during a web deployment, close it from Recent apps and reopen it to load the new site.
+
+For browser-based regression tests, run `npx playwright test --config=playwright.android.config.js` in `tests/mobile` with Chrome installed. These tests use mobile Chromium with an emulated Android WebView user agent and a mock native bridge for the session scenarios.
+
 ## Staying signed in
 
 Doctor and patient sign-ins in the Android app last 30 days from login. Back and reopening the app keep that session. To sign out sooner, open the menu and tap **Logout**.

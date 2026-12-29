@@ -73,13 +73,22 @@ async function visit(page, path) {
   ), { message: "Horizontal overflow at " + path }).toBeLessThanOrEqual(1);
 }
 
+const babyDoctor = page => page.getByRole("button", { name: "Tour with the baby doctor" });
+
+async function consent(page) {
+  const prompt = page.getByRole("dialog", { name: "Want a quick tour?" });
+  await expect(prompt.locator(".tour-panel")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".tour-ring")).toHaveCount(0);
+  await prompt.getByRole("button", { name: "Start tour" }).tap();
+}
+
 async function skipTour(page) {
   const tour = page.getByRole("dialog", { name: "Dashboard tour" });
   await tour.getByRole("button", { name: "Skip tour" }).tap();
   await expect(tour).toHaveCount(0);
 }
 
-async function register(page, id, doctor, takeTour = false) {
+async function register(page, id, doctor) {
   await visit(page, doctor ? "/doctor-signup" : "/signup");
   for (const [name, value] of Object.entries({
     first_name: names[id] || "Session", last_name: "Demo", email: phone(id) + "@example.invalid", phone: phone(id), password
@@ -90,7 +99,7 @@ async function register(page, id, doctor, takeTour = false) {
     await login(page, id);
   }
   await expect(page).toHaveURL(/dashboard$/);
-  if (!takeTour) await skipTour(page);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   return page.evaluate(() => JSON.parse(localStorage.user));
 }
 
@@ -157,7 +166,7 @@ for (const [role, id] of [["doctor", 9], ["patient", 0]]) {
     const assets = /\/static\/assets\/.*\.(js|css)$/;
     await page.route(assets, route => route.fulfill({ status: 404 }));
     await login(page, id);
-    await skipTour(page);
+    await expect(babyDoctor(page)).toBeVisible();
     await expect(page).toHaveURL(/dashboard$/);
     await expect(page.locator(".appointments-table")).toBeVisible();
     await expect(page.locator(".appt-toolbar")).toContainText(
@@ -183,6 +192,50 @@ test.describe("Android WebView session", () => {
     });
   });
 
+  for (const [role, id] of [["doctor", 38], ["patient", 39]]) {
+    test(`returning ${role} can decline or accept a tour despite previous bookings`, async ({ page }) => {
+      const credentials = { phone: phone(id), password };
+      const registration = await page.request.post("/patients/register/", {
+        data: { ...credentials, role, first_name: "Returning", last_name: "Demo" },
+      });
+      expect(registration.status()).toBe(201);
+      const login = await page.request.post("/patients/login/", { data: credentials });
+      const { user, access, refresh } = await login.json();
+      await page.route("**/appointments/overview/", route => route.fulfill({
+        json: { has_appointments: true, has_completed: true, has_hours: true },
+      }));
+      await visit(page, "/");
+      await page.evaluate(({ user, access, refresh }) => {
+        localStorage.setItem("setup-dismissed-" + user.id, "yes");
+        localStorage.setItem("user", JSON.stringify(user));
+        localStorage.setItem("token", access);
+        localStorage.setItem("refresh", refresh);
+      }, { user, access, refresh });
+      await page.reload();
+      const tour = page.getByRole("dialog", { name: "Dashboard tour" });
+      const guide = babyDoctor(page);
+      await expect(guide).toBeInViewport({ratio: 1});
+      await expect(tour).toHaveCount(0);
+      await guide.tap();
+      await page.getByRole("button", {name: "Not now"}).tap();
+      await expect(guide).toBeFocused();
+      await expect(tour).toHaveCount(0);
+      await guide.tap();
+      await consent(page);
+      await expect(tour.getByRole("heading")).toHaveText(role === "doctor" ? "Set your working hours" : "Choose a doctor");
+      await skipTour(page);
+      await page.reload();
+      await expect(page.locator(".appointments-table")).toBeVisible();
+      await expect(tour).toHaveCount(0);
+      await page.getByRole("button", { name: "Open menu" }).tap();
+      await page.getByRole("button", { name: "Dashboard tour", exact: true }).tap();
+      await consent(page);
+      await expect(tour.locator(".tour-ring")).toBeInViewport({ ratio: 1 });
+      await skipTour(page);
+      await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
+    });
+  }
+
   for (const [role, id] of [["doctor", 13], ["patient", 14]]) {
     test(`${role} stays signed in through Back and relaunch until Logout`, async ({ page }) => {
       const registration = await page.request.post("/patients/register/", {
@@ -197,7 +250,6 @@ test.describe("Android WebView session", () => {
       await page.getByRole("link", { name: "Sign in" }).tap();
       await expect(page.locator(".login-btn")).toHaveText("Sign in as " + role);
       await login(page, id);
-      await skipTour(page);
       await expect(page.locator(".appointments-table")).toBeVisible();
       expect(await page.evaluate(() => history.length)).toBe(initialHistory);
       const userId = await page.evaluate(() => window.mediconnectApp.userId);
@@ -280,7 +332,6 @@ test("an expired time disappears and clears the selection while booking", async 
   await page.clock.install({ time: new Date(date + "T08:59:00+05:30") });
   await page.addInitScript(() => {
     localStorage.user = JSON.stringify({ id: 1, role: "patient" });
-    localStorage.setItem("setup-dismissed-1", "yes");
     localStorage.token = "synthetic";
     localStorage.refresh = "test." + btoa(JSON.stringify({ exp: Date.now() / 1000 + 3600 })) + ".test";
   });
@@ -976,6 +1027,10 @@ test("guided first visit, prescription history and scheduling a follow-up", asyn
     await doctor.getByText("Start consultation", {exact:true}).tap();
     await expect(doctor.locator(".form-support-text")).toContainText("First consultation");
     await doctor.locator("#visit-summary").fill("Internal note");
+    await babyDoctor(doctor).tap();
+    await consent(doctor);
+    await doctor.getByText("Skip tour").tap();
+    await expect(doctor.locator("#visit-summary")).toHaveValue("Internal note");
     await doctor.locator(".prescription-row input").first().fill("Sample prescription");
     await doctor.getByRole("button", {name:"Patient history"}).tap();
     await expect(doctor.getByRole("dialog")).toContainText("No visits recorded");
@@ -1028,14 +1083,77 @@ test("password recovery keeps the role, confirms a password and clears the link 
 });
 
 
+test("baby doctor tours stay on the current screen and preserve form entries", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({width: 320, height: 568});
+  await visit(page, "/");
+  const doctor = babyDoctor(page);
+  await expect(doctor).toBeInViewport({ratio: 1});
+  const signUp = await page.getByRole("link", {name: "Create an account"}).boundingBox();
+  expect(signUp.x + signUp.width).toBeLessThanOrEqual((await doctor.boundingBox()).x);
+  expect(await doctor.evaluate(el => el.getAnimations({subtree: true}).length)).toBe(0);
+  await page.locator("[name=phone]").fill("9988776655");
+  await doctor.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Want a quick tour?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(doctor).toBeFocused();
+  await doctor.tap();
+  await consent(page);
+  await expect(page.getByRole("heading", { name: "Choose your role" })).toBeVisible();
+  await page.getByText("Skip tour").tap();
+  await expect(page.locator("[name=phone]")).toHaveValue("9988776655");
+  for (const path of ["/doctor-login", "/signup", "/doctor-signup", "/reset-password", "/unauthorized"]) {
+    await checkPageTour(page, path);
+  }
+});
+
+async function checkPageTour(page, path) {
+  await visit(page, path);
+  const guide = babyDoctor(page);
+  await expect(guide).toBeInViewport({ratio: 1});
+  await guide.tap();
+  await consent(page);
+  const tour = page.getByRole("dialog");
+  await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
+  await tour.getByText("Skip tour").tap();
+  await expect(guide).toBeFocused();
+  expect(new URL(page.url()).pathname).toBe(path);
+}
+
+test("baby doctor tours cover doctor and patient pages without leaving the form", async ({ page }) => {
+  await register(page, 40, true);
+  for (const path of ["/my-medi-kit", "/doctor/availability", "/patients", "/patients/timeline",
+    "/patients/case-sheets/new", "/patients/case-sheets/prescriptions", "/patients/case-sheets/follow-ups",
+    "/doctors", "/patients/new"]) {
+    await checkPageTour(page, path);
+  }
+  await page.locator("#first_name").fill("Draft");
+  await babyDoctor(page).tap();
+  await consent(page);
+  await page.getByText("Next", {exact:true}).tap();
+  await page.getByText("Next", {exact:true}).tap();
+  await page.getByText("Finish", {exact:true}).tap();
+  await expect(page.locator("#first_name")).toHaveValue("Draft");
+  await page.locator(".menu-toggle").tap();
+  await page.locator(".logout-btn").tap();
+  await expect(page.locator(".login-btn")).toBeVisible();
+  await register(page, 41, false);
+  await checkPageTour(page, "/my-visits");
+  await checkPageTour(page, "/my-medi-kit");
+});
+
 for (const doctor of [false, true]) {
   test(`${doctor ? "doctor" : "patient"} dashboard tour highlights controls, skips and replays`, async ({ page }) => {
     await page.setViewportSize({width: 320, height: 568});
-    const account = await register(page, doctor ? 37 : 36, doctor, true);
+    await register(page, doctor ? 37 : 36, doctor);
     const tour = page.getByRole("dialog", {name:"Dashboard tour"});
     const replay = page.getByRole("button", {name:"Take a dashboard tour"});
     const next = tour.getByRole("button", {name:"Next", exact:true});
     const first = doctor ? "Set your working hours" : "Choose a doctor";
+    await expect(tour).toHaveCount(0);
+    await babyDoctor(page).tap();
+    await consent(page);
     await expect(tour.getByRole("heading")).toHaveText(first);
     await next.tap();
     await expect(tour).toContainText("Step 2 of 8");
@@ -1045,6 +1163,7 @@ for (const doctor of [false, true]) {
     await visit(page, "/dashboard");
     await expect(tour).toHaveCount(0);
     await replay.tap();
+    await consent(page);
     for (let i = 1; i <= 8; i++) {
       await expect(tour).toContainText(`Step ${i} of 8`);
       await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
@@ -1060,9 +1179,10 @@ for (const doctor of [false, true]) {
     await tour.getByText("Finish", {exact:true}).tap();
     await expect(replay).toBeFocused();
     await expect(page.locator("#primary-menu")).toBeHidden();
-    expect(await page.evaluate(id => localStorage.getItem("setup-dismissed-" + id), account.id)).toBe("yes");
+    await expect(babyDoctor(page)).toBeInViewport({ratio: 1});
     await page.setViewportSize({width:1280, height:800});
     await replay.click();
+    await consent(page);
     await expect(tour.getByRole("heading")).toHaveText(first);
     await expect(tour.locator(".tour-ring")).toBeInViewport({ratio:1});
     await page.setViewportSize({ width:568, height:320 });
