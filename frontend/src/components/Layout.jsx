@@ -135,7 +135,7 @@ export function AppShell() {
 
       {profileOpen && <ProfileWindow onClose={() => setProfileOpen(false)} />}
       <Suspense fallback={<main className="route-loading" role="status">Loading…</main>}>
-        <Outlet context={{ openProfile: () => setProfileOpen(true), profileOpen, appointmentUpdate }} />
+        <Outlet context={{ appointmentUpdate }} />
       </Suspense>
     </div>
   );

@@ -1,3 +1,4 @@
+import DashboardTour from "../components/DashboardTour";
 import AppointmentAttachments from "../components/AppointmentAttachments";
 import Pagination from "../components/Pagination";
 import { Link, useOutletContext } from "react-router-dom";
@@ -216,22 +217,25 @@ function ScheduleFollowUp({ appointment, onClose, onSaved }) {
   );
 }
 
-function DashboardGuide({ doctor, user, booking, onDetails, onKit }) {
-  const { openProfile, profileOpen, appointmentUpdate } = useOutletContext();
+function DashboardSummary({ doctor, booking, onDetails, onFirstVisit }) {
+  const { appointmentUpdate } = useOutletContext();
   const [overview, setOverview] = useState(null);
-  const key = "setup-dismissed-" + user.id;
-  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === "yes");
+  const firstLoad = useRef(true);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (profileOpen) return;
     const controller = new AbortController();
     Api.overview(controller.signal).then(data => {
-      if (!controller.signal.aborted) setOverview(data);
+      if (controller.signal.aborted) return;
+      setOverview(data);
+      if (firstLoad.current) {
+        firstLoad.current = false;
+        if (!(doctor ? data.has_completed : data.has_appointments)) onFirstVisit();
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setOverview({ failed: true });
     });
     return () => controller.abort();
-  }, [booking, retry, profileOpen, appointmentUpdate]);
+  }, [booking, retry, appointmentUpdate, doctor, onFirstVisit]);
 
   if (!overview) return null;
   if (overview.failed) return <p role="alert">Could not load your dashboard summary. <button className="btn" onClick={() => setRetry(n => n + 1)}>Retry summary</button></p>;
@@ -248,36 +252,11 @@ function DashboardGuide({ doctor, user, booking, onDetails, onKit }) {
     </section>
   );
 
-  const needsHours = doctor && !overview.has_hours;
-  const started = overview.has_appointments;
-  if (hidden || (doctor ? overview.has_completed : started)) {
-    return needsHours ? (
-      <section className="card dashboard-guide">
-        <h2>Set your hours so patients can book</h2>
-        <Link className="btn btn-primary" to="/doctor/availability">Set working hours</Link>
-      </section>
-    ) : null;
-  }
+  if (!doctor || overview.has_hours) return null;
   return (
     <section className="card dashboard-guide">
-      <div>
-        <h2>{needsHours ? "Set your hours to start receiving appointments" : "Getting started"}</h2>
-        <ol className="setup-list">
-          <li><button onClick={openProfile}>{overview.profile_ready ? "Review profile" : "Complete profile"}</button></li>
-          {doctor ? <>
-            <li>{needsHours ? <Link to="/doctor/availability">Set working hours</Link> : "✓ Hours set"}</li>
-            <li>{started ? "✓ First booking received" : "Watch for your first booking here"}</li>
-            <li>Approve a booking, then start a consultation</li>
-          </> : <>
-            <li><a href="#booking-doctor" onClick={e => {
-              e.preventDefault();
-              document.getElementById("booking-doctor")?.focus();
-            }}>Choose a doctor and time</a></li>
-            <li><button onClick={onKit}>Learn about Medi-Kit</button></li>
-          </>}
-        </ol>
-      </div>
-      <button className="btn btn-sm" onClick={() => { localStorage.setItem(key, "yes"); setHidden(true); }}>Dismiss guide</button>
+      <h2>Set your hours so patients can book</h2>
+      <Link className="btn btn-primary" to="/doctor/availability">Set working hours</Link>
     </section>
   );
 }
@@ -286,9 +265,22 @@ export default function Dashboard() {
   const { user } = useAuth();
 
   const isDoctor = user.role === "doctor";
+  const tourKey = "setup-dismissed-" + user.id;
+  const [tourOpen, setTourOpen] = useState(false);
+  const startFirstTour = useCallback(() => {
+    // Don't interrupt someone who has already started interacting on a slow connection.
+    if (localStorage.getItem(tourKey) !== "yes" && document.activeElement === document.body) {
+      setTourOpen(true);
+    }
+  }, [tourKey]);
+
+  function endTour() {
+    setTourOpen(false);
+    localStorage.setItem(tourKey, "yes");
+  }
   const listRef = useRef(null);
   const { query, appliedQuery, data, loading, failed, setFilters, setPage, refresh } = usePagedSearch(
-    Api.searchAppointments, { ...initialFilters, page_size: 10 }
+    Api.searchAppointments, { ...initialFilters, page_size: 5 }
   );
   const stats = data?.stats;
   const [booking, setBooking] = useState(null);
@@ -352,7 +344,6 @@ export default function Dashboard() {
     (apptId, localDateTimeValue) => {
       updateAppt(apptId, {
         scheduled_at: localDateTimeValue + "+05:30",
-        status: "rescheduled",
       });
     },
     [updateAppt]
@@ -388,8 +379,9 @@ export default function Dashboard() {
       {followUp && <ScheduleFollowUp appointment={followUp} onClose={() => setFollowUp(null)}
         onSaved={() => { setFollowUp(null); setFollowUpSaved(true); setFilters(initialFilters); }} />}
       {followUpSaved && <p role="status">Follow-up scheduled. The patient has been notified. <button className="btn btn-sm" onClick={() => setFollowUpSaved(false)}>Dismiss</button></p>}
-      <DashboardGuide doctor={isDoctor} user={user} booking={booking}
-        onDetails={setSelectedAppointment} onKit={() => setShowMediKit(true)} />
+      <DashboardSummary doctor={isDoctor} booking={booking}
+        onDetails={setSelectedAppointment} onFirstVisit={startFirstTour} />
+      {tourOpen && <DashboardTour doctor={isDoctor} onClose={endTour} />}
       <div className={`appointments-page ${user?.role === "doctor" ? "doctor-view" : ""}`}>
         {/* Left: Form (patients only) */}
         {user?.role === "patient" && (
@@ -425,7 +417,20 @@ export default function Dashboard() {
 
           <div className="card appointment-list" ref={listRef}>
             <div className="appt-toolbar">
-              <h3>{user?.role === "patient" ? "My Appointments" : "Patient Appointments"}</h3>
+              <div className="appointment-heading">
+                <h3>{isDoctor ? "Patient Appointments" : "My Appointments"}</h3>
+                <button className="tour-launch" type="button" aria-label="Take a dashboard tour"
+                  aria-haspopup="dialog" onClick={event => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setTourOpen(true);
+                  }}>
+                  <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">
+                    <circle cx="10" cy="10" r="8.5" />
+                    <path d="M7.6 7.5a2.45 2.45 0 1 1 4.1 1.8C10.6 10.2 10 10.4 10 11.5M10 14.2v.2" strokeLinecap="round" />
+                  </svg>
+                  Tour
+                </button>
+              </div>
               {user?.role === "patient" && (
                 <button className="btn btn-primary" type="button" onClick={() => setShowMediKit(true)}>
                   💊 My Medi-Kit
@@ -678,7 +683,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                           aria-label={`Reschedule appointment for ${a.patient_name}`}
                           disabled={!!saving[a.id]}
                         />
-                        <small>{a.duration_minutes} min · Edit to reschedule in IST</small>
+                        <small>{a.duration_minutes} min · Changing the time (IST) also approves the appointment.</small>
                       </div>}
                       {rowError[a.id] && <div className="row-error" role="alert">{rowError[a.id]}</div>}
                     </td>

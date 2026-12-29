@@ -73,7 +73,13 @@ async function visit(page, path) {
   ), { message: "Horizontal overflow at " + path }).toBeLessThanOrEqual(1);
 }
 
-async function register(page, id, doctor) {
+async function skipTour(page) {
+  const tour = page.getByRole("dialog", { name: "Dashboard tour" });
+  await tour.getByRole("button", { name: "Skip tour" }).tap();
+  await expect(tour).toHaveCount(0);
+}
+
+async function register(page, id, doctor, takeTour = false) {
   await visit(page, doctor ? "/doctor-signup" : "/signup");
   for (const [name, value] of Object.entries({
     first_name: names[id] || "Session", last_name: "Demo", email: phone(id) + "@example.invalid", phone: phone(id), password
@@ -84,6 +90,7 @@ async function register(page, id, doctor) {
     await login(page, id);
   }
   await expect(page).toHaveURL(/dashboard$/);
+  if (!takeTour) await skipTour(page);
   return page.evaluate(() => JSON.parse(localStorage.user));
 }
 
@@ -150,6 +157,7 @@ for (const [role, id] of [["doctor", 9], ["patient", 0]]) {
     const assets = /\/static\/assets\/.*\.(js|css)$/;
     await page.route(assets, route => route.fulfill({ status: 404 }));
     await login(page, id);
+    await skipTour(page);
     await expect(page).toHaveURL(/dashboard$/);
     await expect(page.locator(".appointments-table")).toBeVisible();
     await expect(page.locator(".appt-toolbar")).toContainText(
@@ -189,6 +197,7 @@ test.describe("Android WebView session", () => {
       await page.getByRole("link", { name: "Sign in" }).tap();
       await expect(page.locator(".login-btn")).toHaveText("Sign in as " + role);
       await login(page, id);
+      await skipTour(page);
       await expect(page.locator(".appointments-table")).toBeVisible();
       expect(await page.evaluate(() => history.length)).toBe(initialHistory);
       const userId = await page.evaluate(() => window.mediconnectApp.userId);
@@ -271,6 +280,7 @@ test("an expired time disappears and clears the selection while booking", async 
   await page.clock.install({ time: new Date(date + "T08:59:00+05:30") });
   await page.addInitScript(() => {
     localStorage.user = JSON.stringify({ id: 1, role: "patient" });
+    localStorage.setItem("setup-dismissed-1", "yes");
     localStorage.token = "synthetic";
     localStorage.refresh = "test." + btoa(JSON.stringify({ exp: Date.now() / 1000 + 3600 })) + ".test";
   });
@@ -506,7 +516,15 @@ test("doctor availability, patient booking, appointment updates, notifications a
       await time.fill(second.scheduled_at.slice(0, 10) + "T15:00");
       await time.blur();
     }, secondUrl, "PATCH");
-    expect(moved.status).toBe("rescheduled");
+    expect(moved.status).toBe("approved");
+    const doctorRow = doctor.locator(".appointments-table tbody tr").filter({hasText: second.appointment_code});
+    await expect(doctorRow.locator(".badge")).toHaveText("Approved");
+    await expect(doctorRow.getByText("Start consultation")).toBeVisible();
+    await expect(doctorRow.getByTitle("Approve appointment")).toHaveCount(0);
+    await visit(patient, "/dashboard");
+    const patientRow = patient.locator(".appointments-table tbody tr").filter({hasText: second.appointment_code});
+    await expect(patientRow.locator(".badge")).toHaveText("Approved");
+    await expect(patientRow).toContainText(/3:00\s*pm/i);
     const cancelled = await save(doctor, () => doctor.getByTitle("Cancel appointment").last().tap(), secondUrl, "PATCH");
     expect(cancelled.status).toBe("cancelled");
     await visit(patient, "/patients");
@@ -855,7 +873,9 @@ test("rescheduling between slots hides both overlapping times on the booking scr
         headers, data: { status: "rescheduled", scheduled_at: booking.scheduled_at.slice(0, 10) + "T12:" + minute + ":00+05:30" },
       });
       expect(response.status()).toBe(200);
+      expect((await response.json()).status).toBe("approved");
       await patient.reload();
+      await expect(patient.locator(".dashboard-guide")).toContainText("Approved");
       await chooseDay();
       await expect(times).toHaveText(["12:30 PM", "12:45 PM"]);
     }
@@ -943,7 +963,7 @@ test("guided first visit, prescription history and scheduling a follow-up", asyn
     await patient.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:8765"
       ? route.continue() : route.abort());
     await register(patient, 31, false);
-    await expect(patient.getByText("Getting started")).toBeVisible();
+    await expect(patient.getByRole("button", { name: "Take a dashboard tour" })).toBeVisible();
     await patient.locator("#booking-doctor").selectOption(String(account.doctor_id));
     await patient.getByText("9:15 AM", {exact:true}).tap();
     await patient.locator("#booking-reason").fill("First consultation");
@@ -1006,3 +1026,53 @@ test("password recovery keeps the role, confirms a password and clears the link 
   await page.getByText("Back to doctor sign in").tap();
   await expect(page.locator(".login-btn")).toHaveText("Sign in as doctor");
 });
+
+
+for (const doctor of [false, true]) {
+  test(`${doctor ? "doctor" : "patient"} dashboard tour highlights controls, skips and replays`, async ({ page }) => {
+    await page.setViewportSize({width: 320, height: 568});
+    const account = await register(page, doctor ? 37 : 36, doctor, true);
+    const tour = page.getByRole("dialog", {name:"Dashboard tour"});
+    const replay = page.getByRole("button", {name:"Take a dashboard tour"});
+    const next = tour.getByRole("button", {name:"Next", exact:true});
+    const first = doctor ? "Set your working hours" : "Choose a doctor";
+    await expect(tour.getByRole("heading")).toHaveText(first);
+    await next.tap();
+    await expect(tour).toContainText("Step 2 of 8");
+    await tour.getByText("Back", {exact:true}).tap();
+    await expect(tour.getByRole("heading")).toHaveText(first);
+    await skipTour(page);
+    await visit(page, "/dashboard");
+    await expect(tour).toHaveCount(0);
+    await replay.tap();
+    for (let i = 1; i <= 8; i++) {
+      await expect(tour).toContainText(`Step ${i} of 8`);
+      await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
+      await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
+      const overlap = await tour.evaluate(el => {
+        const ring = el.querySelector(".tour-ring").getBoundingClientRect();
+        const panel = el.querySelector(".tour-panel").getBoundingClientRect();
+        return ring.bottom > panel.top && ring.top < panel.bottom && ring.left < panel.right && ring.right > panel.left;
+      });
+      expect(overlap, "step " + i).toBe(false);
+      if (i < 8) await next.tap();
+    }
+    await tour.getByText("Finish", {exact:true}).tap();
+    await expect(replay).toBeFocused();
+    await expect(page.locator("#primary-menu")).toBeHidden();
+    expect(await page.evaluate(id => localStorage.getItem("setup-dismissed-" + id), account.id)).toBe("yes");
+    await page.setViewportSize({width:1280, height:800});
+    await replay.click();
+    await expect(tour.getByRole("heading")).toHaveText(first);
+    await expect(tour.locator(".tour-ring")).toBeInViewport({ratio:1});
+    await page.setViewportSize({ width:568, height:320 });
+    await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
+    await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
+    await expect(next).toBeInViewport({ratio: 1});
+    await page.keyboard.press("Escape");
+    await expect(tour).toHaveCount(0);
+    await expect(replay).toBeFocused();
+    await visit(page, "/dashboard");
+    await expect(tour).toHaveCount(0);
+  });
+}

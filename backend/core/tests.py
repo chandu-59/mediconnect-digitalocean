@@ -378,6 +378,11 @@ class BookingSlotTests(TestCase):
                 "scheduled_at": noon.replace(minute=minute).isoformat(), "status": "rescheduled",
             })
             self.assertEqual(moved.status_code, 200)
+            self.assertEqual(moved.data["status"], "approved")
+            updates = self.patient.notifications.filter(kind="appointment_status")
+            self.assertEqual(updates.count(), 1 if minute == 5 else 2)
+            self.assertIn(f"12:{minute:02d} IST", updates.first().message)
+            self.assertIn("approved", updates.first().message)
             self.client.force_authenticate(self.other)
             slots = self.client.get(self.url).json()["days"][0]["slots"]
             self.assertEqual(slots, [noon.replace(minute=m).isoformat() for m in (30, 45)])
@@ -388,6 +393,7 @@ class BookingSlotTests(TestCase):
         self.client.force_authenticate(doctor_user)
         conflict = self.client.patch(path, {"scheduled_at": noon.replace(minute=20).isoformat()})
         self.assertEqual(conflict.status_code, 400)
+        self.assertEqual(self.patient.notifications.count(), 2)
         adjacent = self.client.patch(path, {"scheduled_at": noon.replace(minute=15).isoformat()})
         self.assertEqual(adjacent.status_code, 200)
         self.assertEqual(self.client.patch(path, {"status": "cancelled"}).status_code, 200)

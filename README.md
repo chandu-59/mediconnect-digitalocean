@@ -69,7 +69,7 @@ Migration `core.0021_configurable_slot_duration` sets existing availability wind
 
 ## Finding appointments and patients
 
-The dashboard shows today's appointments and future visits in chronological order, followed by older visits with the most recent first. Dates and rescheduling use IST. Both roles can filter by date and status, search by booking code, and change the page size. Doctors can also search by patient name or phone. Patients can search by doctor name. The doctor's totals cover the full schedule even when filters are active.
+The dashboard shows today's appointments and future visits in chronological order, followed by older visits with the most recent first. Dates and rescheduling use IST. When a doctor changes the time of an active appointment, the new time is automatically approved and the patient is notified, even if the original time was already approved. Both roles can filter by date and status, search by booking code, and change the page size. Doctors can also search by patient name or phone. Patients can search by doctor name. The doctor's totals cover the full schedule even when filters are active.
 
 Doctors can search by name, phone, email or ID in the directory, timeline, case sheets, follow-ups, prescription history and Medi-Kit. **View Cases** fetches the selected patient's history on demand. The case sheet form still accepts a manually entered patient ID.
 

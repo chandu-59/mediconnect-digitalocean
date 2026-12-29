@@ -561,8 +561,17 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if self.request.FILES:
             raise ValidationError({"attachments": ["Attach files when booking an appointment."]})
         old_status = serializer.instance.status
+        old_time = serializer.instance.scheduled_at
         appointment = serializer.save()
-        if appointment.status != old_status and appointment.patient_id:
+        if not appointment.patient_id:
+            return
+        if appointment.scheduled_at != old_time and appointment.status == "approved":
+            notify(
+                appointment.patient, "appointment_status",
+                f"Your appointment with {appointment.doctor} was rescheduled to "
+                f"{describe_time(appointment.scheduled_at)} IST. The new time is approved.",
+            )
+        elif appointment.status != old_status:
             notify(
                 appointment.patient, "appointment_status",
                 f"Your appointment with {appointment.doctor} on {describe_time(appointment.scheduled_at)} "

@@ -297,6 +297,12 @@ class AppointmentSerializer(serializers.ModelSerializer):
         reopening = instance.status == "cancelled" and validated_data.get("status", "cancelled") != "cancelled"
         if "scheduled_at" in validated_data or reopening:
             self.check_slot(doctor, validated_data.get("scheduled_at", instance.scheduled_at), instance)
+        # Only the assigned doctor can update an appointment. Older clients
+        # also send "rescheduled" when moving it to a new time.
+        active = ("scheduled", "approved", "rescheduled")
+        if (validated_data.get("scheduled_at", instance.scheduled_at) != instance.scheduled_at
+                and instance.status in active and validated_data.get("status", instance.status) in active):
+            validated_data["status"] = "approved"
         return super().update(instance, validated_data)
 
 
