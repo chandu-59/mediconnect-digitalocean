@@ -19,18 +19,49 @@
   border-radius: 45% 45% 0 0;
   -webkit-tap-highlight-color: transparent;
 }
-.tour-doctor svg {
-  display: block;
+.baby-doctor {
   position: absolute;
-  width: 100%;
-  top: 0;
-  filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 3px 4px #12367733);
+  inset: 0 0 auto;
+  aspect-ratio: 1;
+  pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 1px 1px #fff9) drop-shadow(0 2px 3px #10274b33);
 }
-.tour-doctor span {
+.baby-doctor:not(.ready) { visibility: hidden; }
+.doctor-window {
+  position: absolute;
+  inset: 0 0 13%;
+  border-radius: 0 0 27% 29%;
+  overflow: hidden;
+}
+.doctor-pose, .doctor-hands {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+/* One square per pose. The resting pose is the middle frame of the second row. */
+.baby-doctor img {
+  display: block;
+  width: 300%;
+  max-width: none;
+  height: auto;
+  transform: translate(-33.3333%, -50%);
+}
+.doctor-pose { transform: translate(6%, 24%); }
+.doctor-hands {
+  position: absolute;
+  inset: 0;
+  transform: translate(6%, -4.5%);
+  clip-path: polygon(32% 96%, 33% 91%, 37% 87%, 42% 84%, 48% 83%, 52% 84%,
+    54% 86%, 55% 97%, 57% 90%, 57% 86%, 61% 84%, 64% 83%, 69% 84%,
+    74% 88%, 77% 93%, 78% 98%, 65% 98%, 55% 95%, 44% 98%);
+}
+.tour-tab {
   display: grid;
   place-items: center;
   position: absolute;
-  inset: auto 0 0 8%;
+  inset: auto 0 0 4%;
   height: calc(var(--doctor-size) * .31 + var(--doctor-bottom));
   padding-bottom: var(--doctor-bottom);
   background: linear-gradient(#3479ff, #194bc2);
@@ -43,7 +74,7 @@
   font-weight: 700;
   box-shadow: 0 2px 10px #0f3b8130;
 }
-.tour-doctor:is(:hover, :focus-visible) span { background: #194bc2; }
+.tour-doctor:is(:hover, :focus-visible) .tour-tab { background: #194bc2; }
 .tour-doctor:focus-visible { outline-offset: -2px; }
 .dashboard-tour[open] + .tour-doctor,
 body:has(.modal-backdrop, .route-loading) .tour-doctor {
@@ -106,53 +137,40 @@ body:has(.modal-backdrop, .route-loading) .tour-doctor {
 .tour-invite .tour-controls button { flex: 1; min-height: 44px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .doctor-peek { animation: doctor-peek 1.1s cubic-bezier(.2,.75,.3,1) both; }
-  .doctor-wave {
-    transform-origin: 38px 99px;
-    animation: doctor-wave .56s .55s ease-in-out 3;
+  .baby-doctor.ready .doctor-pose {
+    animation: doctor-peek 3.6s ease-in-out;
+    transition: transform .35s var(--ease-out);
   }
-  .doctor-head {
-    transform-origin: 72px 90px;
-    animation: doctor-tilt 2.4s ease-in-out;
-  }
-  .doctor-eyes {
-    transform-origin: 69px 61px;
-    animation: doctor-blink 2.2s ease-in-out 2;
-  }
-  .doctor-stars {
-    transform-origin: 65px 60px;
-    animation: doctor-twinkle 1.6s .6s ease-in-out 2;
-  }
-  .tour-doctor svg { transition: transform .24s var(--ease-out); }
-  .tour-invite[open] + .tour-doctor svg { transform: translateY(-3%); }
+  .baby-doctor.ready .doctor-pose img { animation: doctor-wave 3.6s step-end; }
+  .baby-doctor.ready .doctor-hands { animation: doctor-grip 3.6s ease-out; }
+  .tour-invite[open] + .tour-doctor .doctor-pose,
+  .tour-doctor:focus-visible .doctor-pose { transform: translate(3%, 4%); }
   .tour-invite[open] { animation: doctor-invite .2s var(--ease-out); }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .tour-doctor:hover .doctor-wave { animation: doctor-hello .55s ease-in-out 2; }
+  .tour-doctor:hover .doctor-pose { transform: translate(3%, 4%); }
 }
+
+/* Dip behind the tab to change from the waving pose to the shy peek. */
 @keyframes doctor-peek {
-  from { transform: translateY(96px); }
-  55% { transform: translateY(-4px); }
-  78% { transform: translateY(3px); }
-  to { transform: translateY(0); }
+  0%, 64%, 66% { transform: translate(6%, 90%); }
+  12%, 36% { transform: translate(0, 0); }
+  24%, 49% { transform: translate(0, 1.5%); }
+  54% { transform: translate(0, 0); }
+  78% { transform: translate(5%, 20%); }
+  84% { transform: translate(6%, 24%); }
 }
 @keyframes doctor-wave {
-  25% { transform: rotate(19deg); }
-  75% { transform: rotate(-10deg); }
+  0%, 23%, 39% { transform: translate(0, 0); }
+  11%, 19%, 27%, 35%, 43%, 52% { transform: translate(-33.3333%, 0); }
+  15%, 31%, 47% { transform: translate(-66.6667%, 0); }
+  44% { transform: translate(0, -50%); }
+  65%, 93% { transform: translate(-33.3333%, -50%); }
+  90% { transform: translate(-66.6667%, -50%); }
 }
-@keyframes doctor-hello {
-  25% { transform: rotate(20deg); }
-  75% { transform: rotate(-9deg); }
-}
-@keyframes doctor-tilt {
-  30%, 68% { transform: rotate(-7deg); }
-}
-@keyframes doctor-blink {
-  40%, 49% { transform: scaleY(1); }
-  44% { transform: scaleY(.07); }
-}
-@keyframes doctor-twinkle {
-  45% { transform: scale(.9); opacity: .15; }
+@keyframes doctor-grip {
+  0%, 66% { opacity: 0; transform: translate(6%, 2%); }
+  71%, 100% { opacity: 1; transform: translate(6%, -4.5%); }
 }
 @keyframes doctor-invite {
   from { opacity: 0; transform: translateY(6px); }

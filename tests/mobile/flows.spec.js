@@ -1083,6 +1083,32 @@ test("password recovery keeps the role, confirms a password and clears the link 
 });
 
 
+test("baby doctor waves, settles behind the Tour tab and stays there with reduced motion", async ({ page }) => {
+  await visit(page, "/");
+  const guide = babyDoctor(page);
+  const character = guide.locator(".baby-doctor");
+  await expect(character).toBeVisible();
+  await expect(guide.locator(".doctor-pose img")).toHaveJSProperty("naturalWidth", 768);
+
+  // Sample the same positions without relying on the speed of the test device.
+  const sample = time => character.evaluate((el, ms) => {
+    for (const animation of el.getAnimations({subtree: true})) {
+      animation.pause();
+      animation.currentTime = ms;
+    }
+    const pose = el.querySelector(".doctor-pose").getBoundingClientRect();
+    const hands = getComputedStyle(el.querySelector(".doctor-hands"));
+    return { top: pose.top, hands: hands.opacity };
+  }, time);
+  const greeting = await sample(450);
+  const resting = await sample(3500);
+  expect(greeting.hands).toBe("0");
+  expect(resting.hands).toBe("1");
+  expect(resting.top).toBeGreaterThan(greeting.top + 10);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => sample(0)).toEqual(resting);
+});
+
 test("baby doctor tours stay on the current screen and preserve form entries", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({width: 320, height: 568});

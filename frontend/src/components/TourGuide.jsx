@@ -29,7 +29,7 @@ export default function TourGuide({ children }) {
       <button type="button" className="tour-doctor" aria-haspopup="dialog"
         aria-label="Tour with the baby doctor" onClick={event => requestTour(event.currentTarget)}>
         <BabyDoctor key={key} />
-        <span>Tour</span>
+        <span className="tour-tab">Tour</span>
       </button>
     </TourContext.Provider>
   );
