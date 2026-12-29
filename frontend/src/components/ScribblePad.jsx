@@ -104,7 +104,7 @@ export default function ScribblePad({ canvasRef, onChange }) {
           Clear
         </button>
         <span style={{ color: "#888", fontSize: 13 }}>
-          {hasInk ? "Scribble captured" : "Draw your notes with a stylus, touch, or mouse"}
+          {hasInk ? "Handwritten notes captured" : "Draw your notes with a stylus, touch, or mouse"}
         </span>
       </div>
     </div>

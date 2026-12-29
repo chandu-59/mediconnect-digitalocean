@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { VisitHistory } from "../MyVisits";
+import ModalCard from "../../components/ModalCard";
 import Layout from "../../components/Layout";
 import ScribblePad from "../../components/ScribblePad";
 import VoiceDictation from "../../components/voice/VoiceDictation";
@@ -11,7 +13,7 @@ const log = createLogger("ComplaintPage");
 
 const NOTE_MODES = [
   { value: "typed", label: "Free-style typing" },
-  { value: "scribble", label: "Scribble" },
+  { value: "scribble", label: "Handwritten Notes" },
 ];
 
 export const INITIAL_FORM = (patientId) => ({
@@ -28,10 +30,23 @@ const EMPTY_PRESCRIPTION = {
 
 export default function ComplaintPage() {
   const { patientId } = useParams();
-  return <ComplaintForm key={patientId} patientId={patientId} />;
+  const [params] = useSearchParams();
+  const appointmentId = params.get("appointment");
+  const visitId = params.get("visit");
+  if (visitId) return (
+    <Layout>
+      <section className="visit-list">
+        <Link to="/dashboard">Back to dashboard</Link>
+        <h1>Consultation</h1>
+        <VisitHistory patientId={patientId} visitId={visitId} />
+      </section>
+    </Layout>
+  );
+  return <ComplaintForm key={patientId + ":" + appointmentId} patientId={patientId} appointmentId={appointmentId} />;
 }
 
-function ComplaintForm({ patientId }) {
+function ComplaintForm({ patientId, appointmentId }) {
+  const [showHistory, setShowHistory] = useState(false);
 
   const [form, setForm] = useState(() => INITIAL_FORM(patientId));
   const [appointments, setAppointments] = useState([]);
@@ -79,8 +94,10 @@ function ComplaintForm({ patientId }) {
   };
 
   const resetForm = () => {
-    setForm(INITIAL_FORM(patientId));
-    setSelectedLabel("");
+    setForm(appointmentId
+      ? { ...INITIAL_FORM(patientId), appointment_id: form.appointment_id, complaint: form.complaint }
+      : INITIAL_FORM(patientId));
+    if (!appointmentId) setSelectedLabel("");
     setOpenDropdown(false);
     setDictationResetKey((k) => k + 1);
     setInterimText("");
@@ -94,9 +111,15 @@ function ComplaintForm({ patientId }) {
     async function loadAppointments() {
       setLoadingAppts(true);
       try {
-        const data = await Api.approvedAppointments(patientId, controller.signal);
+        const data = await Api.consultationAppointments(patientId, controller.signal);
         if (controller.signal.aborted) return;
-        setAppointments(data);
+        const available = appointmentId ? data.filter(a => String(a.id) === appointmentId) : data;
+        setAppointments(available);
+        if (appointmentId && available.length) {
+          const selected = available[0];
+          setForm(previous => ({ ...previous, appointment_id: selected.id, complaint: selected.reason || "Consultation" }));
+          setSelectedLabel(new Date(selected.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + " IST");
+        }
         setOpenDropdown(false);
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -110,7 +133,7 @@ function ComplaintForm({ patientId }) {
 
     if (patientId) loadAppointments();
     return () => controller.abort();
-  }, [patientId]);
+  }, [patientId, appointmentId]);
 
   useEffect(() => {
     function onClickOutside(e) {
@@ -151,28 +174,21 @@ function ComplaintForm({ patientId }) {
         payload.append("scribble", blob, "scribble.png");
       }
 
-      const createdComplaint = await Api.createChiefComplaint(payload, form.patient_id);
-
-      const validPrescriptions = prescriptions
-        .map((p) => ({ ...p, prescription_text: p.prescription_text.trim() }))
-        .filter((p) => p.prescription_text.length > 0);
-
-      if (validPrescriptions.length > 0) {
-        await Promise.all(
-          validPrescriptions.map((p) => Api.createPrescription(createdComplaint.id, p))
-        );
+      for (const { prescription_text } of prescriptions) {
+        if (prescription_text.trim()) payload.append("prescription_text", prescription_text.trim());
       }
-
-      setSuccess(true);
-      resetForm();
-      setTimeout(() => setSuccess(false), 5000);
+      payload.append("complete", String(Boolean(appointmentId)));
+      const saved = await Api.createChiefComplaint(payload, form.patient_id);
+      setSuccess(saved);
+      window.scrollTo(0, 0);
     } catch (err) {
       log.error("Failed to save complaint", err);
       setError(
         err?.data?.error ||
           err?.data?.detail ||
+          Object.values(err.data || {}).flat().join(" ") ||
           err?.message ||
-          "Failed to save complaint. Please try again."
+          "Unable to save the consultation. Please try again."
       );
     } finally {
       setSaving(false);
@@ -199,14 +215,47 @@ function ComplaintForm({ patientId }) {
     [prescriptions]
   );
 
+  if (appointmentId && loadingAppts) return <Layout><p role="status">Loading consultation…</p></Layout>;
+  if (appointmentId && !selectedAppointment && !success) return (
+    <Layout><section className="card visit-list">
+      <p role="alert">{error || "This appointment is no longer available for notes. Check its status on the dashboard."}</p>
+      <Link to="/dashboard">Back to dashboard</Link>
+    </section></Layout>
+  );
+
+  if (success) return (
+    <Layout>
+      <section className="card visit-list">
+        <h2 role="status">{appointmentId ? "Consultation completed" : "Consultation saved"}</h2>
+        <p>{appointmentId ? "Notes and prescriptions saved. The appointment is complete." :
+          "Notes and prescriptions saved. Return to the dashboard to finish any open appointment."}</p>
+        <div className="visit-actions">
+          <Link to="/dashboard" className="btn btn-primary">Back to dashboard</Link>
+          <Link to={`/patients/${selectedAppointment.patient}/complaint?visit=${success.id}`}>View consultation</Link>
+          <Link to={`/patients/case-sheets/follow-ups?patient=${selectedAppointment.patient}`}>Follow-up notes</Link>
+        </div>
+      </section>
+    </Layout>
+  );
+
   return (
     <Layout>
       <div className="complaint-page-container">
+        <div className="visit-actions">
+          <Link to="/dashboard">Back to dashboard</Link>
+          {selectedAppointment && <>
+            <strong>{selectedAppointment.patient_name}</strong>
+            <button type="button" className="btn btn-sm" onClick={() => setShowHistory(true)}>Patient history</button>
+            {showHistory && <ModalCard title="Patient history" onClose={() => setShowHistory(false)}>
+              <VisitHistory patientId={selectedAppointment.patient} />
+            </ModalCard>}
+          </>}
+        </div>
         <div className="complaint-page-header">
           <div>
-            <h2>New Patient Complaint</h2>
+            <h2>Record Consultation</h2>
             <p className="subtitle">
-              Record visit details, clinical notes, and prescriptions.
+              Add clinical notes and any prescriptions. A first visit creates the patient’s case sheet automatically.
             </p>
           </div>
           <div className="header-progress" aria-label="Form progress">
@@ -223,19 +272,6 @@ function ComplaintForm({ patientId }) {
         </div>
 
         <form onSubmit={handleSubmit} className="complaint-form">
-          {success && (
-            <div className="alert alert-success" role="status" aria-live="polite">
-              <svg className="alert-icon" viewBox="0 0 20 20" fill="currentColor">
-                <path
-                  fillRule="evenodd"
-                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              <span>Complaint saved successfully.</span>
-            </div>
-          )}
-
           {error && (
             <div className="alert alert-error" role="alert" aria-live="assertive">
               <svg className="alert-icon" viewBox="0 0 20 20" fill="currentColor">
@@ -267,7 +303,7 @@ function ComplaintForm({ patientId }) {
               {loadingAppts ? (
                 <div className="loading-state">
                   <div className="spinner" />
-                  <span>Loading approved appointments...</span>
+                  <span>Loading appointments…</span>
                 </div>
               ) : appointments.length === 0 ? (
                 <div className="empty-state compact">
@@ -279,19 +315,20 @@ function ComplaintForm({ patientId }) {
                       d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
                     />
                   </svg>
-                  <p>No approved appointments found for this patient.</p>
+                  <p>No appointments need notes. Approve a booking on the dashboard or check Patient History for saved visits.</p>
                 </div>
               ) : (
                 <div className="dropdown">
                   <button
                     type="button"
+                    disabled={Boolean(appointmentId)}
                     className={`dropdown-trigger ${form.appointment_id ? "has-value" : ""}`}
                     onClick={() => setOpenDropdown((v) => !v)}
                     aria-expanded={openDropdown}
                     aria-haspopup="listbox"
                   >
                     <span className="dropdown-trigger-text">
-                      {selectedLabel || "Select an approved appointment"}
+                      {selectedLabel || "Choose a visit without notes"}
                     </span>
                     <svg className={`dropdown-arrow ${openDropdown ? "open" : ""}`} viewBox="0 0 20 20" fill="currentColor">
                       <path
@@ -306,12 +343,12 @@ function ComplaintForm({ patientId }) {
                     <div className="complaint-dropdown-menu" role="listbox">
                       {appointments.map((appt) => {
                         const date = new Date(appt.scheduled_at);
-                        const formattedDate = date.toLocaleDateString("en-US", {
+                        const formattedDate = date.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata",
                           month: "short",
                           day: "numeric",
                           year: "numeric",
                         });
-                        const formattedTime = date.toLocaleTimeString("en-US", {
+                        const formattedTime = date.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata",
                           hour: "numeric",
                           minute: "2-digit",
                         });
@@ -330,7 +367,7 @@ function ComplaintForm({ patientId }) {
                             }}
                           >
                             <span className="dropdown-item-primary">
-                              {formattedDate} at {formattedTime} · {appt.appointment_code}
+                              {formattedDate} at {formattedTime} IST · {appt.appointment_code} · {appt.status === "done" ? "Completed" : "Approved"}
                             </span>
                             <span className="dropdown-item-secondary">
                               {appt.reason || "Consultation"}
@@ -345,7 +382,7 @@ function ComplaintForm({ patientId }) {
 
               {selectedAppointment && (
                 <p className="form-support-text">
-                  Complaint will be saved as: "{selectedAppointment.reason || "Consultation"}"
+                  Reason for visit "{selectedAppointment.reason || "Consultation"}"
                 </p>
               )}
             </div>
@@ -492,7 +529,7 @@ function ComplaintForm({ patientId }) {
                   <svg className="btn-icon" viewBox="0 0 20 20" fill="currentColor">
                     <path d="M7.707 10.293a1 1 0 10-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 11.586V6h5a2 2 0 012 2v7a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2h5v5.586l-1.293-1.293zM9 4a1 1 0 012 0v2H9V4z" />
                   </svg>
-                  <span>Save Complaint</span>
+                  <span>{appointmentId && selectedAppointment?.status !== "done" ? "Save & complete" : "Save consultation"}</span>
                 </>
               )}
             </button>

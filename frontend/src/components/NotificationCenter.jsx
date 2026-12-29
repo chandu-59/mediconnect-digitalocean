@@ -94,7 +94,7 @@ function formatTime(value) {
   return notificationTime.format(new Date(value));
 }
 
-export default function NotificationCenter() {
+export default function NotificationCenter({ onAppointmentsChanged }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const userId = user?.id;
@@ -135,13 +135,16 @@ export default function NotificationCenter() {
     const previous = seenId.current;
     seenId.current = newestId;
     if (previous !== null && newestId > previous) {
+      if (list.some(n => n.id > previous && KIND_META[n.kind]?.route === "/dashboard")) {
+        onAppointmentsChanged(newestId);
+      }
       const fresh = list.filter(n => n.id > previous && !n.is_read);
       setToasts((prev) => [
         ...prev,
         ...fresh.filter((n) => !prev.some((t) => t.id === n.id)),
       ]);
     }
-  }, [userId]);
+  }, [userId, onAppointmentsChanged]);
 
   useEffect(() => {
     if (!userId) return undefined;

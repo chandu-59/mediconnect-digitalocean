@@ -109,6 +109,9 @@ export default function MediKitPage() {
     <Layout>
       <div className="medi-kit-page">
         <h2>{isDoctor ? "Medi-Kit Tracker" : "My Medi-Kit"}</h2>
+        <p className="kit-intro">{isDoctor
+          ? "Review patients’ medication kit requests, record what you provide and track renewals."
+          : "A Medi-Kit is a set of medicines provided by your doctor. Request a kit here, check what was provided or ask for a renewal."}</p>
         {error && <p className="medi-kit-error" role="alert">{error}</p>}
         {success && <p className="medi-kit-success" role="status">{success}</p>}
         {loading ? <p>Loading Medi-Kit...</p> : isDoctor ? (

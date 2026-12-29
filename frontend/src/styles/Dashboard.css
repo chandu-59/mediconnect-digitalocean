@@ -814,3 +814,38 @@
     border: 1px solid var(--gray-300);
   }
 }
+
+.dashboard-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: clamp(16px, 2vw, 24px);
+  border-inline-start: 4px solid var(--primary-blue);
+  overflow-wrap: anywhere;
+}
+.dashboard-guide h2, .visit-record h2 { font-size: 1.15rem; margin: 0 0 8px; }
+.dashboard-guide p { margin: 4px 0 8px; }
+.setup-list { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-left: 18px; margin-bottom: 0; }
+.setup-list button, .setup-list a, .visit-help a {
+  background: none; border: none; color: var(--link-color, #1747ac);
+  padding: 0; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.setup-list li { font-size: .93rem; line-height: 1.6; }
+.appt-reason { margin: 6px 0; overflow-wrap: anywhere; white-space: normal; font-size: .9rem; }
+.visit-help, .kit-intro { margin: 12px 0; color: var(--gray-700); line-height: 1.6; }
+.appointments-table .badge { white-space: normal; text-align: center; text-transform: none; }
+.appointments-table .appt-actions a { white-space: normal; text-align: center; }
+.visit-list { max-width: 900px; margin: 0 auto; overflow-wrap: anywhere; }
+.visit-record { margin: 16px 0; padding: 20px; border: 1px solid var(--gray-200); border-radius: 14px; background: var(--bg-card, white); }
+.visit-record p, .visit-record li { white-space: pre-wrap; line-height: 1.6; }
+.visit-record img { display:block; max-width:100%; background:white; }
+.visit-record ul { padding-left: 20px; }
+.visit-record h3 { font-size: 1rem; margin-top: 16px; }
+.visit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+@media(max-width: 640px) {
+  .setup-list { display: grid; }
+  .dashboard-guide .btn-primary { width: 100%; }
+}

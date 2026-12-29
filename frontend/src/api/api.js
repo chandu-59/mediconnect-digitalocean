@@ -4,7 +4,7 @@ import { clearSession, saveSession } from "./session";
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 const log = createLogger("api");
 
-const AUTH_FREE_PATHS = ["/patients/login/", "/patients/register/", "/doctors/login/", "/doctors/register/"];
+const AUTH_FREE_PATHS = ["/patients/password-reset/", "/patients/login/", "/patients/register/", "/doctors/login/", "/doctors/register/"];
 
 function postRefreshToken(action, refresh) {
   return fetch(`${API_BASE}/api/token/${action}/`, {
@@ -129,6 +129,14 @@ async function http(url, options = {}, asBlob = false) {
 }
 
 export const Api = {
+  passwordReset(data, confirm = false) {
+    return http(`${API_BASE}/patients/password-reset/${confirm ? "confirm/" : ""}`, {
+      method: "POST", body: JSON.stringify(data),
+    });
+  },
+  overview(signal) {
+    return http(`${API_BASE}/appointments/overview/`, { signal, cache: "no-store" });
+  },
   profile(signal) {
     return http(`${API_BASE}/patients/profile/`, { signal, cache: "no-store" });
   },
@@ -278,8 +286,8 @@ export const Api = {
       method: "POST", body: JSON.stringify(query), signal,
     });
   },
-  approvedAppointments(patientId, signal) {
-    const query = new URLSearchParams({ patient_id: patientId, status: "approved" });
+  consultationAppointments(patientId, signal) {
+    const query = new URLSearchParams({ patient_id: patientId, for_consultation: "1" });
     return http(`${API_BASE}/appointments/?${query}`, { signal });
   },
   createAppt(data) {

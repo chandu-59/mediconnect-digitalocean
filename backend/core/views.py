@@ -287,6 +287,8 @@ class DoctorViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if self.action in ("list", "retrieve", "choices"):
             return [AllowAny()]
         if self.action == "available_slots":
+            if getattr(self.request.user, "role", "") == "doctor":
+                return [IsAuthenticated(), IsDoctor()]
             return [IsAuthenticated(), IsPatient()]
         return [IsAuthenticated(), IsDoctor()]
 
@@ -297,6 +299,8 @@ class DoctorViewSet(AuditLogMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"], url_path="available-slots")
     def available_slots(self, request, pk=None):
+        if request.user.role == "doctor" and str(request.user.doctor_id) != str(pk):
+            raise PermissionDenied("Choose slots from your own schedule.")
         query = AvailableSlotsQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         return Response(
@@ -387,6 +391,11 @@ def patient_lookup(value, prefix=""):
     return {prefix + "patient_code": text.upper()}
 
 
+def status_label(appointment):
+    return {"done": "completed", "scheduled": "awaiting approval",
+            "rescheduled": "rescheduled and awaiting approval"}.get(appointment.status, appointment.status)
+
+
 class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
     serializer_class = AppointmentSerializer
     permission_classes = [IsAuthenticated]
@@ -400,7 +409,7 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Appointment.objects.order_by("-scheduled_at", "-pk")
         if self.action != "attachment":
-            qs = qs.select_related("doctor", "patient")
+            qs = qs.select_related("doctor", "patient", "consultation")
         if self.action in ("list", "retrieve", "search"):
             qs = qs.prefetch_related(
                 Prefetch(
@@ -429,10 +438,33 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if patient_id:
             qs = qs.filter(**patient_lookup(patient_id, "patient__"))
 
+        if self.action == "list" and self.request.query_params.get("for_consultation"):
+            return qs.filter(status__in=["approved", "done"], consultation__isnull=True)
+
         if self.action == "list" and self.request.query_params.get("status"):
             qs = qs.filter(status=self.request.query_params["status"])
 
         return qs
+
+    @action(detail=False, methods=["get"])
+    def overview(self, request):
+        user = request.user
+        visits = self.get_queryset()
+        result = {"has_appointments": visits.exists(), "profile_ready": bool(user.name and user.email)}
+        if user.role == "doctor":
+            result["has_hours"] = bool(user.doctor_id) and (
+                Availability.objects.filter(doctor_id=user.doctor_id, is_active=True).exists()
+                or DayAvailabilityOverride.objects.filter(
+                    doctor_id=user.doctor_id, date__gte=timezone.localdate(), is_active=True
+                ).exists()
+            )
+            result["has_completed"] = visits.filter(status="done").exists()
+        elif user.role == "patient":
+            upcoming = visits.filter(
+                scheduled_at__gte=timezone.now(), status__in=["scheduled", "approved", "rescheduled"]
+            ).order_by("scheduled_at", "pk").first()
+            result["next"] = self.get_serializer(upcoming).data if upcoming else None
+        return Response(result, headers={"Cache-Control": "no-store"})
 
     @action(detail=False, methods=["post"])
     def search(self, request):
@@ -504,7 +536,7 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
             raise PermissionDenied("Only the booking patient can attach files.")
         if getattr(user, "role", None) == "patient":
             reports = validate_reports(uploads)
-            appointment = serializer.save(patient=user)
+            appointment = serializer.save(patient=user, status="scheduled")
             for report in reports:
                 report.appointment = appointment
             if reports:
@@ -518,7 +550,10 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
         if getattr(user, "role", None) == "doctor":
             patient_id = self.request.data.get("patient")
             if patient_id:
-                serializer.save(doctor_id=user.doctor_id)
+                appointment = serializer.save(doctor_id=user.doctor_id)
+                if appointment.status == "approved":
+                    notify(appointment.patient, "appointment_status",
+                           f"{appointment.doctor} scheduled an approved appointment for {describe_time(appointment.scheduled_at)} IST.")
                 return
         serializer.save()
 
@@ -531,7 +566,7 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
             notify(
                 appointment.patient, "appointment_status",
                 f"Your appointment with {appointment.doctor} on {describe_time(appointment.scheduled_at)} "
-                f"is now {appointment.get_status_display().lower()}.",
+                f"is now {status_label(appointment)}.",
             )
 
 # =========================
@@ -566,12 +601,13 @@ class CaseSheetViewSet(AuditLogMixin, viewsets.ModelViewSet):
             qs = qs.prefetch_related(
                 Prefetch(
                     "complaints",
-                    queryset=ChiefComplaint.objects.prefetch_related("prescriptions")
+                    queryset=ChiefComplaint.objects.select_related("appointment__doctor").prefetch_related("prescriptions")
                 ),
                 Prefetch("followups", queryset=FollowUp.objects.order_by("created_at", "pk")),
             )
         return qs
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         patient_id = self.kwargs.get("patient_id")
 
@@ -582,7 +618,7 @@ class CaseSheetViewSet(AuditLogMixin, viewsets.ModelViewSet):
             )
 
         try:
-            patient = Patient.objects.get(role="patient", **patient_lookup(patient_id))
+            patient = Patient.objects.select_for_update().get(role="patient", **patient_lookup(patient_id))
         except Patient.DoesNotExist:
             return Response(
                 {"error": "Patient not found"},
@@ -632,7 +668,7 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
         patient_id = self.kwargs.get("patient_id")
         case_sheet_id = self.kwargs.get("case_sheet_id")
 
-        qs = ChiefComplaint.objects.prefetch_related("prescriptions").order_by("visit_at")
+        qs = ChiefComplaint.objects.select_related("appointment__doctor").prefetch_related("prescriptions").order_by("visit_at")
         if getattr(user, "role", None) == "patient":
             qs = qs.filter(case_sheet__patient=user)
         if patient_id:
@@ -641,6 +677,7 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
             qs = qs.filter(case_sheet_id=case_sheet_id)
         return qs
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         patient_id = self.kwargs.get("patient_id")
 
@@ -651,57 +688,50 @@ class ChiefComplaintViewSet(AuditLogMixin, viewsets.ModelViewSet):
             )
 
         try:
-            patient = Patient.objects.get(role="patient", **patient_lookup(patient_id))
+            patient = Patient.objects.select_for_update().get(role="patient", **patient_lookup(patient_id))
         except Patient.DoesNotExist:
             return Response(
                 {"error": "Patient not found"},
                 status=status.HTTP_404_NOT_FOUND
             )
-        try:
-            cs = CaseSheet.objects.get(patient=patient)
-        except CaseSheet.DoesNotExist:
-            logger.warning("Chief complaint create rejected: no case sheet patient_id=%s", patient_id)
-            return Response(
-                {"error": "Case sheet not found for this patient"},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
         appointment_id = request.data.get("appointment_id")
-        selected_appt = None
-
-        if appointment_id:
-            selected_appt = Appointment.objects.filter(
-                id=appointment_id,
-                patient=patient
-            ).first()
-
-        if selected_appt:
-            reason = selected_appt.reason or "N/A"
-        else:
-            latest_appt = Appointment.objects.filter(
-                patient=patient,
-                status__in=["approved", "done"],
-            ).order_by("-scheduled_at").first()
-            reason = latest_appt.reason if latest_appt else "N/A"
-
-        complaint_data = request.data.copy()
-        complaint_data.pop("appointment_id", None)
-
-        serializer = self.get_serializer(data=complaint_data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save(case_sheet=cs, complaint=reason)
-        complaint = serializer.instance
-        logger.info(
-            "Chief complaint created id=%s patient_id=%s case_sheet_id=%s note_mode=%s scribble=%s",
-            complaint.id, patient_id, cs.id, complaint.note_mode,
-            bool(complaint.scribble),
+        if not str(appointment_id).isdigit() or not request.user.doctor_id:
+            raise ValidationError({"error": "Select an appointment for this patient."})
+        visit = get_object_or_404(
+            Appointment.objects.select_for_update(), pk=appointment_id, patient=patient,
+            doctor_id=request.user.doctor_id,
         )
+        if visit.status not in ("approved", "done"):
+            raise ValidationError({"error": "Approve this appointment before recording the consultation."})
+        if ChiefComplaint.objects.filter(appointment=visit).exists():
+            raise ValidationError({"error": "This appointment already has a consultation. Open patient history to view it."})
 
-            
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("note_mode", "typed") == "typed" and not serializer.validated_data.get("visit_summary"):
+            raise ValidationError({"error": "Enter your clinical notes."})
+        texts = (request.data.getlist("prescription_text") if hasattr(request.data, "getlist")
+                 else request.data.get("prescription_text", []))
+        if not isinstance(texts, list):
+            raise ValidationError({"error": "Provide a list of prescriptions."})
+        prescriptions = PrescriptionSerializer(data=[{"prescription_text": t} for t in texts], many=True)
+        prescriptions.is_valid(raise_exception=True)
 
+        # The patient row lock serializes first visits with manual case sheet creation.
+        cs = CaseSheet.objects.filter(patient=patient).order_by("-visit_date").first()
+        if not cs:
+            cs = CaseSheet.objects.create(patient=patient)
+        complaint = serializer.save(
+            case_sheet=cs, appointment=visit, complaint=visit.reason or "Consultation",
+        )
+        prescriptions.save(chief_complaint=complaint)
+        if str(request.data.get("complete")).lower() == "true" and visit.status != "done":
+            visit.status = "done"
+            visit.save(update_fields=["status"])
+            notify(patient, "appointment_status",
+                   f"Your appointment with {visit.doctor} on {describe_time(visit.scheduled_at)} is now completed.")
+        logger.info("Consultation recorded appointment_id=%s doctor_id=%s", visit.pk, visit.doctor_id)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
-    
-
 
 
 # =========================
@@ -759,7 +789,7 @@ def timeline_prefetch():
         queryset=CaseSheet.objects.order_by("-visit_date").prefetch_related(
             Prefetch(
                 "complaints",
-                queryset=ChiefComplaint.objects.prefetch_related("prescriptions")
+                queryset=ChiefComplaint.objects.select_related("appointment__doctor").prefetch_related("prescriptions")
             )
         )
     )

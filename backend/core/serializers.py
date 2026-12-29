@@ -183,6 +183,7 @@ class AppointmentAttachmentSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    consultation_id = serializers.IntegerField(source="consultation.pk", read_only=True, default=None)
     patient_code = serializers.CharField(source="patient.patient_code", read_only=True, default=None)
     doctor_code = serializers.CharField(source="doctor.doctor_code", read_only=True)
     attachments = serializers.SerializerMethodField()
@@ -212,6 +213,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "id",
             "appointment_code",
             "attachments",
+            "consultation_id",
             "patient_code",
             "doctor_code",
             "patient",
@@ -288,7 +290,10 @@ class AppointmentSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         doctor = Doctor.objects.select_for_update().get(pk=instance.doctor_id)
-        instance.refresh_from_db()
+        instance = Appointment.objects.select_for_update().get(pk=instance.pk)
+        if (instance.status == "done" and hasattr(instance, "consultation")
+                and ("scheduled_at" in validated_data or validated_data.get("status", "done") != "done")):
+            raise serializers.ValidationError({"detail": "This visit is already completed. Schedule a follow-up instead."})
         reopening = instance.status == "cancelled" and validated_data.get("status", "cancelled") != "cancelled"
         if "scheduled_at" in validated_data or reopening:
             self.check_slot(doctor, validated_data.get("scheduled_at", instance.scheduled_at), instance)
@@ -309,6 +314,8 @@ class PrescriptionSerializer(serializers.ModelSerializer):
 # Chief Complaint
 # =========================
 class ChiefComplaintSerializer(serializers.ModelSerializer):
+    doctor_name = serializers.CharField(source="appointment.doctor", read_only=True, default=None)
+    scheduled_at = serializers.DateTimeField(source="appointment.scheduled_at", read_only=True, default=None)
     prescriptions = PrescriptionSerializer(
         many=True,
         read_only=True
@@ -322,12 +329,16 @@ class ChiefComplaintSerializer(serializers.ModelSerializer):
             "complaint",
             "visit_summary",
             "visit_at",
+            "appointment_id",
+            "doctor_name",
+            "scheduled_at",
+            "is_followup",
             "note_mode",
             "scribble",
             "prescriptions",
         ]
 
-        read_only_fields = ["visit_at", "case_sheet", "complaint"]
+        read_only_fields = ["visit_at", "case_sheet", "complaint", "appointment_id"]
 
     def validate_scribble(self, file):
         if file.size > MAX_SCRIBBLE_SIZE:
@@ -403,6 +414,21 @@ class CaseSheetDetailSerializer(serializers.ModelSerializer):
 # =========================
 # Case Timeline (UI Optimized)
 # =========================
+class PatientVisitSerializer(ChiefComplaintSerializer):
+    """Limit the patient history response to visit details and prescriptions."""
+    class Meta(ChiefComplaintSerializer.Meta):
+        fields = ["id", "complaint", "doctor_name", "scheduled_at", "visit_at", "is_followup", "prescriptions"]
+        read_only_fields = fields
+
+
+class PatientVisitListSerializer(serializers.ModelSerializer):
+    complaints = PatientVisitSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CaseSheet
+        fields = ["id", "visit_date", "complaints"]
+
+
 class CaseSheetTimelineSerializer(serializers.ModelSerializer):
     complaints = ChiefComplaintSerializer(
         many=True,
@@ -424,6 +450,13 @@ class CaseSheetTimelineSerializer(serializers.ModelSerializer):
 # =========================
 class PatientTimelineSerializer(serializers.ModelSerializer):
     cases = CaseSheetTimelineSerializer(source="case_sheets", many=True, read_only=True)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        if request and request.user.role == "patient":
+            fields["cases"] = PatientVisitListSerializer(source="case_sheets", many=True, read_only=True)
+        return fields
 
     class Meta:
         model = Patient

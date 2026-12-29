@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
 import { Api } from "../api/api";
 import "../styles/DoctorAvailabilityPage.css";
@@ -180,7 +181,7 @@ export default function DoctorAvailabilityPage() {
       });
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to create one-day override.");
+      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to create schedule change.");
     } finally {
       setSaving(false);
     }
@@ -212,21 +213,21 @@ export default function DoctorAvailabilityPage() {
       setEditingOverrideId(null);
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to update one-day override.");
+      setError(err?.data?.slot_minutes?.[0] || err?.data?.end_time?.[0] || err?.message || "Failed to update schedule change.");
     } finally {
       setSaving(false);
     }
   };
 
   const onDeleteOverride = async (id) => {
-    if (!window.confirm("Delete this one-day override?")) return;
+    if (!window.confirm("Delete this schedule change?")) return;
     setError("");
     try {
       setSaving(true);
       await Api.deleteAvailabilityOverride(id);
       await loadAvailabilities();
     } catch (err) {
-      setError(err?.message || "Failed to delete one-day override.");
+      setError(err?.message || "Failed to delete schedule change.");
     } finally {
       setSaving(false);
     }
@@ -237,13 +238,14 @@ export default function DoctorAvailabilityPage() {
       <div className="availability-page">
         <div className="availability-header">
           <h2>Manage Availability</h2>
-          <p>Set weekly hours or override a specific date. Slot duration applies to new bookings only.</p>
+          <p>Choose a day and the hours you see patients. We split active hours into bookable appointments. Repeat for each working day. Changing the duration only affects new bookings.</p>
         </div>
 
+        {rows.some(row => row.is_active) && <p className="visit-help" role="status">Your weekly hours are active. Patients can request open times. <Link to="/dashboard">Review appointments</Link></p>}
         {error && <div className="availability-alert" role="alert">{error}</div>}
 
         <form className="availability-form card" onSubmit={onCreate}>
-          <h3>Add New Weekly Slot</h3>
+          <h3>Set Weekly Hours</h3>
           <div className="availability-grid">
             <label>
               Day
@@ -295,7 +297,7 @@ export default function DoctorAvailabilityPage() {
         </form>
 
         <div className="availability-list card">
-          <h3>Weekly Default Slots</h3>
+          <h3>Regular Working Hours</h3>
           {loading ? (
             <p>Loading availability...</p>
           ) : rows.length === 0 ? (
@@ -423,9 +425,9 @@ export default function DoctorAvailabilityPage() {
         </div>
 
         <form className="availability-form card" onSubmit={onCreateOverride}>
-          <h3>One-Day Override</h3>
+          <h3>Special Working Hours</h3>
           <p className="override-note">
-            Use this only for a specific date. It affects bookings on that date only, then weekly defaults apply again.
+            These hours replace your regular hours for one date only. Your regular schedule resumes the next day.
           </p>
           <div className="availability-grid override-grid">
             <label>
@@ -469,16 +471,16 @@ export default function DoctorAvailabilityPage() {
             </label>
           </div>
           <button className="btn btn-primary" type="submit" disabled={loading || saving}>
-            {saving ? "Saving..." : "Add One-Day Override"}
+            {saving ? "Saving..." : "Add Special Hours"}
           </button>
         </form>
 
         <div className="availability-list card">
-          <h3>One-Day Override Slots</h3>
+          <h3>Saved Special Hours</h3>
           {loading ? (
-            <p>Loading overrides...</p>
+            <p>Loading special hours…</p>
           ) : overrides.length === 0 ? (
-            <p>No one-day overrides yet.</p>
+            <p>No special hours yet.</p>
           ) : (
             <div className="availability-table-wrap">
               <table className="availability-table data-table">

@@ -75,7 +75,7 @@ function AppointmentForm({ onCreated }) {
 
   return (
     <form onSubmit={onSubmit} className="appointment-form">
-      <div>
+      <div className="booking-doctor-field">
         <label className="label" htmlFor="booking-doctor">Doctor</label>
         <select
           name="doctor"
@@ -95,6 +95,7 @@ function AppointmentForm({ onCreated }) {
             </option>
           ))}
         </select>
+        {doctor && <small className="doctor-choice">Doctor ID {doctors.find(d => String(d.id) === doctor)?.doctor_code}</small>}
         {doctorError && (
           <p role="alert">Couldn’t load doctors. <button type="button" onClick={loadDoctors}>Retry</button></p>
         )}

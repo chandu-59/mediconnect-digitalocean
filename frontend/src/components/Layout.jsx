@@ -10,6 +10,7 @@ export function AppShell() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [patientMenuOpen, setPatientMenuOpen] = useState(false);
+  const [appointmentUpdate, setAppointmentUpdate] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -67,7 +68,7 @@ export function AppShell() {
               <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
             </svg>
           </button>
-          <NotificationCenter />
+          <NotificationCenter onAppointmentsChanged={setAppointmentUpdate} />
 
           <button
             type="button"
@@ -92,6 +93,7 @@ export function AppShell() {
         }} className={`header-menu ${menuOpen ? "open" : ""}`}>
           <nav className="nav-links" aria-label="Main">
             <NavLink to="/dashboard">Dashboard</NavLink>
+            {user.role === "patient" && <NavLink to="/my-visits">Visits &amp; prescriptions</NavLink>}
             <NavLink to="/my-medi-kit">Medi-Kit</NavLink>
 
             {user?.role === "doctor" && (
@@ -118,7 +120,7 @@ export function AppShell() {
                     <NavLink end to="/patients/case-sheets/new">New Case Sheet</NavLink>
                     <NavLink end to="/patients/case-sheets/follow-ups">Follow-ups</NavLink>
                     <NavLink end to="/patients/case-sheets/prescriptions">Prescription History</NavLink>
-                    <NavLink end to="/patients/timeline">Timeline View</NavLink>
+                    <NavLink end to="/patients/timeline">Patient History</NavLink>
                   </div>
                 </div>
               </>
@@ -133,7 +135,7 @@ export function AppShell() {
 
       {profileOpen && <ProfileWindow onClose={() => setProfileOpen(false)} />}
       <Suspense fallback={<main className="route-loading" role="status">Loading…</main>}>
-        <Outlet />
+        <Outlet context={{ openProfile: () => setProfileOpen(true), profileOpen, appointmentUpdate }} />
       </Suspense>
     </div>
   );

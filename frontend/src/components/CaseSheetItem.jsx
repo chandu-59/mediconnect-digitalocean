@@ -72,7 +72,7 @@ export default function CaseSheetItem({ caseSheet }) {
                   }}
                 >
                   {item.visit_summary ||
-                    (item.note_mode === "scribble" ? "Handwritten scribble" : "No summary")}
+                    (item.note_mode === "scribble" ? "Handwritten notes" : "No summary")}
                 </div>
               </div>
             ))

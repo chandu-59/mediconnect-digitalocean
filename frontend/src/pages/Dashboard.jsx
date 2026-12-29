@@ -1,7 +1,9 @@
 import AppointmentAttachments from "../components/AppointmentAttachments";
 import Pagination from "../components/Pagination";
-import React, { useState, useCallback, useRef } from "react";
+import { Link, useOutletContext } from "react-router-dom";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { Api } from "../api/api";
+import AppointmentSlots from "../components/AppointmentSlots";
 import AppointmentForm from "../components/AppointmentForm";
 import { useAuth } from "../contexts/AuthContext";
 import Layout from "../components/Layout";
@@ -81,6 +83,11 @@ const formatDateTime = iso => iso ? dateTime.format(new Date(iso)) + " IST" : ""
 // Django returns appointment times in the clinic's +05:30 time zone.
 // Keep the wall time unchanged even if the doctor's device is in another zone.
 const toDateTimeLocal = iso => iso.slice(0, 16);
+
+const statusLabel = value => ({
+  scheduled: "Awaiting approval", approved: "Approved", rescheduled: "Rescheduled · awaiting approval",
+  done: "Completed", cancelled: "Cancelled",
+}[value] || value);
 
 const statusClass = (status) => {
   const map = {
@@ -172,6 +179,109 @@ const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at, appointmen
    Main Component
 ============================== */
 
+function ScheduleFollowUp({ appointment, onClose, onSaved }) {
+  const [time, setTime] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const select = useCallback((value, message = "") => {
+    setTime(value);
+    setError(message);
+  }, []);
+
+  async function submit() {
+    setBusy(true);
+    try {
+      await Api.createAppt({ doctor: appointment.doctor, patient: appointment.patient,
+        reason: "Follow-up visit", scheduled_at: time, status: "approved" });
+      onSaved();
+    } catch (err) {
+      select("", err.data?.scheduled_at?.[0] || "Unable to book the follow-up. Choose another time.");
+      setRevision(n => n + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ModalCard title="Schedule follow-up" onClose={onClose}>
+      <strong>{appointment.patient_name}</strong>
+      <p className="visit-help">Choose a time agreed with the patient. The new appointment will be approved and the patient will be notified.</p>
+      <AppointmentSlots doctor={appointment.doctor} value={time} onChange={select} disabled={busy} revision={revision} />
+      {error && <p role="alert">{error}</p>}
+      <button type="button" className="btn btn-primary" disabled={!time || busy} onClick={submit}>
+        {busy ? "Booking…" : "Confirm follow-up"}
+      </button>
+    </ModalCard>
+  );
+}
+
+function DashboardGuide({ doctor, user, booking, onDetails, onKit }) {
+  const { openProfile, profileOpen, appointmentUpdate } = useOutletContext();
+  const [overview, setOverview] = useState(null);
+  const key = "setup-dismissed-" + user.id;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === "yes");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (profileOpen) return;
+    const controller = new AbortController();
+    Api.overview(controller.signal).then(data => {
+      if (!controller.signal.aborted) setOverview(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) setOverview({ failed: true });
+    });
+    return () => controller.abort();
+  }, [booking, retry, profileOpen, appointmentUpdate]);
+
+  if (!overview) return null;
+  if (overview.failed) return <p role="alert">Could not load your dashboard summary. <button className="btn" onClick={() => setRetry(n => n + 1)}>Retry summary</button></p>;
+  const next = overview.next;
+  if (next) return (
+    <section className="card dashboard-guide">
+      <div>
+        <h2>Next appointment</h2>
+        <strong>{next.doctor_name}</strong>
+        <p>{formatDateTime(next.scheduled_at)}</p>
+        <span className={statusClass(next.status)}>{statusLabel(next.status)}</span>
+      </div>
+      <button className="btn btn-primary" onClick={() => onDetails(next)}>Appointment details</button>
+    </section>
+  );
+
+  const needsHours = doctor && !overview.has_hours;
+  const started = overview.has_appointments;
+  if (hidden || (doctor ? overview.has_completed : started)) {
+    return needsHours ? (
+      <section className="card dashboard-guide">
+        <h2>Set your hours so patients can book</h2>
+        <Link className="btn btn-primary" to="/doctor/availability">Set working hours</Link>
+      </section>
+    ) : null;
+  }
+  return (
+    <section className="card dashboard-guide">
+      <div>
+        <h2>{needsHours ? "Set your hours to start receiving appointments" : "Getting started"}</h2>
+        <ol className="setup-list">
+          <li><button onClick={openProfile}>{overview.profile_ready ? "Review profile" : "Complete profile"}</button></li>
+          {doctor ? <>
+            <li>{needsHours ? <Link to="/doctor/availability">Set working hours</Link> : "✓ Hours set"}</li>
+            <li>{started ? "✓ First booking received" : "Watch for your first booking here"}</li>
+            <li>Approve a booking, then start a consultation</li>
+          </> : <>
+            <li><a href="#booking-doctor" onClick={e => {
+              e.preventDefault();
+              document.getElementById("booking-doctor")?.focus();
+            }}>Choose a doctor and time</a></li>
+            <li><button onClick={onKit}>Learn about Medi-Kit</button></li>
+          </>}
+        </ol>
+      </div>
+      <button className="btn btn-sm" onClick={() => { localStorage.setItem(key, "yes"); setHidden(true); }}>Dismiss guide</button>
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
 
@@ -185,7 +295,22 @@ export default function Dashboard() {
   const [saving, setSaving] = useState({});
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [rowError, setRowError] = useState({});
+  const [followUp, setFollowUp] = useState(null);
+  const [followUpSaved, setFollowUpSaved] = useState(false);
   const [showMediKit, setShowMediKit] = useState(false);
+  const { appointmentUpdate } = useOutletContext();
+  const lastUpdate = useRef(appointmentUpdate);
+  useEffect(() => {
+    if (lastUpdate.current === appointmentUpdate) return;
+    lastUpdate.current = appointmentUpdate;
+    setBooking(null);
+    refresh();
+  }, [appointmentUpdate, refresh]);
+
+  useEffect(() => {
+    if (!data?.results) return;
+    setSelectedAppointment(current => current && (data.results.find(a => a.id === current.id) || current));
+  }, [data]);
 
   const handlePageChange = useCallback(next => {
     setPage(next);
@@ -260,6 +385,11 @@ export default function Dashboard() {
 
   return (
     <Layout>
+      {followUp && <ScheduleFollowUp appointment={followUp} onClose={() => setFollowUp(null)}
+        onSaved={() => { setFollowUp(null); setFollowUpSaved(true); setFilters(initialFilters); }} />}
+      {followUpSaved && <p role="status">Follow-up scheduled. The patient has been notified. <button className="btn btn-sm" onClick={() => setFollowUpSaved(false)}>Dismiss</button></p>}
+      <DashboardGuide doctor={isDoctor} user={user} booking={booking}
+        onDetails={setSelectedAppointment} onKit={() => setShowMediKit(true)} />
       <div className={`appointments-page ${user?.role === "doctor" ? "doctor-view" : ""}`}>
         {/* Left: Form (patients only) */}
         {user?.role === "patient" && (
@@ -268,7 +398,7 @@ export default function Dashboard() {
             <AppointmentForm onCreated={handleBooking} />
             {booking && (
               <p role="status" className="booking-confirmation">
-                Booked for {formatDateTime(booking.scheduled_at)}.{" "}
+                Requested for {formatDateTime(booking.scheduled_at)}. Awaiting doctor approval.{" "}
                 <button type="button" onClick={() => setSelectedAppointment(booking)}>
                   View booking {booking.appointment_code}
                 </button>
@@ -325,7 +455,7 @@ export default function Dashboard() {
               <select aria-label="Appointment status" value={query.status}
                 onChange={event => setFilters({ status: event.target.value })}>
                 <option value="">All statuses</option>
-                <option value="scheduled">Scheduled</option>
+                <option value="scheduled">Awaiting approval</option>
                 <option value="approved">Approved</option>
                 <option value="rescheduled">Rescheduled</option>
                 <option value="done">Completed</option>
@@ -357,7 +487,7 @@ export default function Dashboard() {
             {data && (
               <div className="search-results" aria-busy={loading} inert={loading ? "" : undefined}>
                 <AppointmentResults data={data} isDoctor={isDoctor} filtered={hasFilters(appliedQuery)}
-                  saving={saving} rowError={rowError} setSelectedAppointment={setSelectedAppointment}
+                  saving={saving} rowError={rowError} setSelectedAppointment={setSelectedAppointment} setFollowUp={setFollowUp}
                   handlePageChange={handlePageChange} handleReschedule={handleReschedule}
                   handleApprove={handleApprove} handleCancel={handleCancel} handleComplete={handleComplete} />
               </div>
@@ -381,10 +511,19 @@ export default function Dashboard() {
             <AppointmentDetail label="Doctor" value={selectedAppointment.doctor_name} />
             <AppointmentDetail label="Doctor ID" value={selectedAppointment.doctor_code || selectedAppointment.doctor} />
             <AppointmentDetail label="Scheduled for" value={formatDateTime(selectedAppointment.scheduled_at)} />
-            <AppointmentDetail label="Status" value={selectedAppointment.status} />
+            <AppointmentDetail label="Status" value={statusLabel(selectedAppointment.status)} />
             <AppointmentDetail label="Reason" value={selectedAppointment.reason || "Not provided"} />
             <AppointmentDetail label="Created at" value={formatDateTime(selectedAppointment.created_at)} />
           </dl>
+          {["scheduled", "approved", "rescheduled"].includes(selectedAppointment.status) && (
+            <p className="visit-help">Need to cancel or change the time?{" "}
+              {selectedAppointment.doctor_phone
+                ? <a href={buildWhatsappUrl({ ...selectedAppointment, phone: selectedAppointment.doctor_phone })}
+                    target="_blank" rel="noopener noreferrer">Ask your doctor on WhatsApp</a>
+                : "Contact your clinic."} Your booking stays unchanged until the doctor updates it.
+            </p>
+          )}
+          {selectedAppointment.status === "done" && <Link to="/my-visits">See visits and prescriptions</Link>}
         </ModalCard>
       )}
     </Layout>
@@ -402,7 +541,7 @@ function AppointmentDetail({ label, value }) {
 
 // Editing filters or opening a dialog should not reformat every visible row.
 const AppointmentResults = React.memo(function AppointmentResults({
-  data, isDoctor, filtered, saving, rowError, setSelectedAppointment,
+  data, isDoctor, filtered, saving, rowError, setSelectedAppointment, setFollowUp,
   handlePageChange, handleReschedule, handleApprove, handleCancel, handleComplete,
 }) {
   const { results: appts, page, pages, count } = data;
@@ -448,7 +587,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                     </td>
                     <td data-label="Date & Time">{formatDateTime(a.scheduled_at)}</td>
                     <td data-label="Status">
-                      <span className={statusClass(a.status)}>{a.status}</span>
+                      <span className={statusClass(a.status)}>{statusLabel(a.status)}</span>
                     </td>
                     <td data-label="Contact">
                       <a
@@ -518,12 +657,13 @@ const AppointmentResults = React.memo(function AppointmentResults({
                       <div className="appt-code">{a.patient_code}</div>
                         <div className="appt-code">{a.appointment_code}</div>
                       </div>
+                      {a.reason && <p className="appt-reason">{a.reason}</p>}
                       <AppointmentAttachments appointment={a} />
                     </td>
 
                     <td data-label="Scheduled" className="appt-schedule">
                       <time dateTime={a.scheduled_at}>{formatScheduledLabel(a.scheduled_at)}</time>
-                      <div className="appt-reschedule">
+                      {!["done", "cancelled"].includes(a.status) && <div className="appt-reschedule">
                         <input
                           type="datetime-local"
                           key={a.scheduled_at + (rowError[a.id] || "")}
@@ -539,17 +679,30 @@ const AppointmentResults = React.memo(function AppointmentResults({
                           disabled={!!saving[a.id]}
                         />
                         <small>{a.duration_minutes} min · Edit to reschedule in IST</small>
-                      </div>
+                      </div>}
                       {rowError[a.id] && <div className="row-error" role="alert">{rowError[a.id]}</div>}
                     </td>
 
                     <td data-label="Status">
-                      <span className={statusClass(a.status)}>{a.status}</span>
+                      <span className={statusClass(a.status)}>{statusLabel(a.status)}</span>
                     </td>
 
                     <td data-label="Actions">
                       <div className="appt-actions">
-                        {a.status?.toLowerCase() !== "approved" && a.status?.toLowerCase() !== "done" && (
+                        {a.patient && a.status === "done" && (
+                          <button type="button" className="btn btn-sm" onClick={() => setFollowUp(a)}>Schedule follow-up</button>
+                        )}
+                        {a.patient && ["approved", "done"].includes(a.status) && (
+                          a.consultation_id ? <>
+                            <Link className="btn btn-sm btn-primary" to={`/patients/${a.patient}/complaint?visit=${a.consultation_id}`}>View consultation</Link>
+                            <Link className="btn btn-sm" to={`/patients/case-sheets/follow-ups?patient=${a.patient}`}>Follow-up notes</Link>
+                          </> : (
+                            <Link className="btn btn-sm btn-primary" to={`/patients/${a.patient}/complaint?appointment=${a.id}`}>
+                              {a.status === "done" ? "Add visit notes" : "Start consultation"}
+                            </Link>
+                          )
+                        )}
+                        {["scheduled", "rescheduled"].includes(a.status) && (
                           <button
                             onClick={() => handleApprove(a)}
                             disabled={!!saving[a.id]}
@@ -571,7 +724,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                           </button>
                         )}
 
-                        {a.status?.toLowerCase() === "approved" && (
+                        {a.status === "approved" && a.consultation_id && (
                           <button
                             onClick={() => handleComplete(a)}
                             disabled={!!saving[a.id]}

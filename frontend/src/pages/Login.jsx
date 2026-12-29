@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Api } from "../api/api";
 import { useAuth } from "../contexts/AuthContext";
 import InstallAppButton from "../components/InstallAppButton";
 import DownloadAppButton from "../components/DownloadAppButton";
@@ -114,11 +115,75 @@ function LoginForm({ doctor, register, signInPath, role }) {
           {register && <small>Use at least 8 characters.</small>}
         </div>
         {error && <p role="alert">{error}</p>}
+        {!register && <Link to={doctor ? "/reset-password?role=doctor" : "/reset-password"}>Forgot password?</Link>}
         <button type="submit" className="login-btn" disabled={pending}>
           {pending ? (register ? "Creating account..." : "Signing in...") :
             register ? "Create " + role + " account" : "Sign in as " + role}
         </button>
       </form>
     </>
+  );
+}
+
+
+export function PasswordRecovery() {
+  const { hash, search } = useLocation();
+  const [link] = useState(() => new URLSearchParams(hash.slice(1)));
+  const doctor = (link.get("role") || new URLSearchParams(search).get("role")) === "doctor";
+  const role = doctor ? "doctor" : "patient";
+  const confirming = link.has("token") && link.has("uid");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (hash) navigate(doctor ? "/reset-password?role=doctor" : "/reset-password", { replace: true });
+  }, [hash, doctor, navigate]);
+
+  async function submit(event) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (confirming && data.new_password !== data.confirm) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await Api.passwordReset(confirming
+        ? { uid: link.get("uid"), token: link.get("token"), new_password: data.new_password }
+        : { ...data, role }, confirming);
+      setSent(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="login-brand"><img src={logo} alt="" /> MediConnect</div>
+        <h1>{confirming ? "Choose a new password" : "Forgot your password?"}</h1>
+        {sent ? <p role="status">{confirming ? "Password changed. Sign in with your new password." :
+          "If those details match your account, check your email for a link valid for 30 minutes. Check spam or contact your clinic if it doesn't arrive."}</p> :
+          <form className="login-form" onSubmit={submit}>
+            {confirming ? <>
+              <label>New password<input type="password" name="new_password" minLength={8} autoComplete="new-password" required /></label>
+              <small>Use at least 8 characters.</small>
+              <label>Confirm new password<input type="password" name="confirm" minLength={8} autoComplete="new-password" required /></label>
+            </> : <>
+              <p>Enter the phone number and email on your {role} account.</p>
+              <label>Phone number<input name="phone" type="tel" autoComplete="tel" required /></label>
+              <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+            </>}
+            {error && <p role="alert">{error}</p>}
+            <button className="login-btn" disabled={busy}>{busy ? "Please wait…" : confirming ? "Change password" : "Send reset link"}</button>
+          </form>}
+        <p className="signup-text"><Link to={doctor ? "/doctor-login" : "/"}>Back to {role} sign in</Link></p>
+      </section>
+    </main>
   );
 }

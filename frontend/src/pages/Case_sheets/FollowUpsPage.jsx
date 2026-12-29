@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import React, { useState, useEffect } from "react";
 import PatientPicker from "../../components/PatientPicker";
 import Layout from "../../components/Layout";
 import { Api } from "../../api/api";
@@ -29,6 +30,26 @@ export default function FollowUpsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState("");
+
+  const [params] = useSearchParams();
+  const patientId = params.get("patient");
+  useEffect(() => {
+    if (!patientId) return;
+    const controller = new AbortController();
+    setLoadingCaseSheets(true);
+    Api.getPatientTimeline(patientId, controller.signal).then(([patient]) => {
+      if (controller.signal.aborted) return;
+      if (!patient) throw new Error();
+      setSelectedPatient(patient);
+      setCaseSheets(patient.cases);
+      if (patient.cases.length === 1) onSelectCaseSheet(String(patient.cases[0].id));
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("Could not load this patient. Select a patient below.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoadingCaseSheets(false);
+    });
+    return () => controller.abort();
+  }, [patientId]);
 
   async function onSelectPatient(patient) {
     if (selectedPatient?.id === patient.id) return;

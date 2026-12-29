@@ -19,7 +19,7 @@ urlpatterns = [
     path('patients/', include('patients.urls')),
     path('', frontend, name='frontend'),
     re_path(
-        r'^(?:signup|doctor-login|doctor-signup|home|dashboard|doctors|my-medi-kit|patients(?:/new|/case-sheets/new|/timeline|/case-sheets/follow-ups|/case-sheets/prescriptions|/[^/]+/complaint)?|doctor/availability|unauthorized)/?$',
+        r'^(?:signup|reset-password|my-visits|doctor-login|doctor-signup|home|dashboard|doctors|my-medi-kit|patients(?:/new|/case-sheets/new|/timeline|/case-sheets/follow-ups|/case-sheets/prescriptions|/[^/]+/complaint)?|doctor/availability|unauthorized)/?$',
         frontend,
         name='frontend-route',
     ),

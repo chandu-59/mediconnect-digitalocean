@@ -1,4 +1,7 @@
-from django.test import TestCase
+from urllib.parse import parse_qsl, urlsplit
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from core.models import Doctor
@@ -22,7 +25,7 @@ class ProfileTests(TestCase):
         self.assertIsNone(self.client.get(self.path).data["address"])
         result = self.client.patch(self.path, {
             "id": self.account.id, "role": "doctor", "doctor": self.doctor.id, "is_staff": True,
-            "address": "Street 1", "name": "New name", "email": "name@example.org", "date_of_birth": "2001-01-01",
+            "current_password": "example-password", "address": "Street 1", "name": "New name", "email": "name@example.org", "date_of_birth": "2001-01-01",
         }, format="json")
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.data["role"], "patient")
@@ -71,3 +74,39 @@ class ProfileTests(TestCase):
         self.patient.refresh_from_db()
         self.assertTrue(self.patient.check_password("new-password"))
         self.assertFalse(self.patient.check_password("example-password"))
+
+
+@override_settings(PASSWORD_RESET_ORIGIN="https://clinic.example.org", EMAIL_HOST="smtp.example.org",
+                   DEFAULT_FROM_EMAIL="clinic@example.org")
+class RecoveryTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.client = APIClient()
+        self.path = "/patients/password-reset/"
+        self.user = User.objects.create_user(phone="12345", password="old-password", email="user@example.org")
+        self.fields = {"phone": self.user.phone, "email": self.user.email, "role": "patient"}
+
+    def test_single_use_link_and_revocation(self):
+        login = self.client.post("/patients/login/", {"phone": self.user.phone, "password": "old-password"}).data
+        self.assertEqual(self.client.post(self.path, self.fields).status_code, 204)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        link = urlsplit(mail.outbox[0].body.splitlines()[2])
+        self.assertEqual(link.netloc, "clinic.example.org")
+        self.assertEqual(link.path, "/reset-password")
+        fields = dict(parse_qsl(link.fragment))
+        confirm = self.path + "confirm/"
+        self.assertEqual(self.client.post(confirm, {**fields, "new_password": "short"}).status_code, 400)
+        fields["new_password"] = "new-password"
+        self.assertEqual(self.client.post(confirm, fields).status_code, 204)
+        self.assertEqual(self.client.post(confirm, fields).status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("new-password"))
+        self.assertEqual(self.client.post("/api/token/refresh/", {"refresh": login["refresh"]}).status_code, 401)
+
+    def test_recovery_requires_matching_details_and_protects_profile(self):
+        for change in ({"phone": "777"}, {"email": "other@example.org"}, {"role": "doctor"}):
+            self.assertEqual(self.client.post(self.path, {**self.fields, **change}).status_code, 204)
+        self.assertEqual(len(mail.outbox), 0)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.patch("/patients/profile/", {"email": "new@example.org"}).status_code, 400)

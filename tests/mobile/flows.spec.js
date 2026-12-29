@@ -88,6 +88,7 @@ async function register(page, id, doctor) {
 }
 
 async function login(page, id) {
+  await expect(page.locator(".login-btn")).toHaveText(/Sign in as/);
   await page.locator("[name=phone]").fill(phone(id));
   await page.locator("#password").fill(password);
   await page.locator(".login-btn").click();
@@ -186,6 +187,7 @@ test.describe("Android WebView session", () => {
       await page.getByRole("link", { name: "Create an account" }).tap();
       if (role === "patient") await page.getByRole("link", { name: "Patient" }).tap();
       await page.getByRole("link", { name: "Sign in" }).tap();
+      await expect(page.locator(".login-btn")).toHaveText("Sign in as " + role);
       await login(page, id);
       await expect(page.locator(".appointments-table")).toBeVisible();
       expect(await page.evaluate(() => history.length)).toBe(initialHistory);
@@ -197,6 +199,7 @@ test.describe("Android WebView session", () => {
       await expect(page.locator(".medi-kit-page")).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(/dashboard$/);
+      await expect(page.locator(".appointments-table")).toBeVisible();
       for (const path of ["/", "/doctor-login", "/signup", "/doctor-signup"]) {
         await page.goto(path);
         await expect(page.locator(".appointments-table")).toBeVisible();
@@ -272,6 +275,7 @@ test("an expired time disappears and clears the selection while booking", async 
     localStorage.refresh = "test." + btoa(JSON.stringify({ exp: Date.now() / 1000 + 3600 })) + ".test";
   });
   await page.route("**/doctors/choices/", route => route.fulfill({ json: [{ id: 1, first_name: "Test", last_name: "Doctor" }] }));
+  await page.route("**/appointments/overview/", route => route.fulfill({ json: { has_appointments: false } }));
   await page.route("**/appointments/search/", route => route.fulfill({ json: { results: [], page: 1, pages: 1, count: 0 } }));
   await page.route("**/notifications/", route => route.fulfill({ json: { notifications: [], unread_count: 0 } }));
   const slots = [date + "T09:00:00+05:30", date + "T09:15:00+05:30"];
@@ -323,7 +327,7 @@ test("patient can recover from a slot taken during booking", async ({ page }) =>
   await expect(form.getByLabel("Next dates")).toBeHidden();
   for (const width of [320, 390, 768, 1366]) {
     await page.setViewportSize({ width, height: 840 });
-    expect(await form.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await form.evaluate(el => el.scrollWidth - el.clientWidth), "booking width " + width).toBeLessThanOrEqual(1);
   }
   await page.setViewportSize({ width: 320, height: 568 });
   await form.getByLabel("Reason").fill("Follow-up");
@@ -434,11 +438,11 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await expect(doctor.locator(".appointments-table .badge.approved")).toBeVisible();
     await visit(doctor, "/patients/case-sheets/new");
     await doctor.getByPlaceholder("Patient ID").fill(profile.patient_code);
-    await doctor.getByText("Scribble", { exact: true }).tap();
+    await doctor.getByText("Handwritten Notes", { exact: true }).tap();
     const canvas = doctor.locator("canvas");
-    await canvas.scrollIntoViewIfNeeded();
-    const box = await canvas.boundingBox();
+    await canvas.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
     async function draw() {
+      const box = await canvas.boundingBox();
       await doctor.mouse.move(box.x + 15, box.y + 15);
       await doctor.mouse.down();
       await doctor.mouse.move(box.x + 70, box.y + 55);
@@ -455,7 +459,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await doctor.locator(".dropdown-item").first().tap();
     await doctor.locator("#visit-summary").fill("Synthetic summary");
     await doctor.locator(".prescription-row input").first().fill("Sample entry");
-    await save(doctor, () => doctor.locator("form [type=submit]").tap(), "/prescriptions/");
+    await save(doctor, () => doctor.locator("form [type=submit]").tap(), "/chiefcomplaints/");
     await visit(doctor, "/patients/case-sheets/prescriptions");
     await selectPatient(doctor, profile);
     await expect(doctor.locator(".prescription-list")).toContainText("Sample entry");
@@ -587,7 +591,7 @@ test("one-day availability override create, edit, delete and menu", async ({ pag
   expect(changed.end_time).toBe("17:30:00");
   expect(changed.slot_minutes).toBe(30);
   await save(page, () => page.getByText("Delete", { exact: true }).tap(), endpoint + row.id, "DELETE");
-  await expect(page.getByText(/No one-day overrides yet/)).toBeVisible();
+  await expect(page.getByText(/No special hours yet/)).toBeVisible();
 });
 
 test("failed notification refresh, retry, mobile menu and dictation fallback", async ({ page }) => {
@@ -676,7 +680,7 @@ test("dashboard filters, pagination and retries keep the doctor's totals", async
   await expect(rows).toHaveCount(5);
   await page.getByRole("navigation", { name: "Appointments - top" }).getByText("Next").tap();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("approved");
+  await expect(rows.first()).toContainText("Approved");
   const search = page.getByRole("searchbox");
   await search.fill("no patient matches this");
   await expect(page.getByText("No matching appointments.")).toBeVisible();
@@ -693,7 +697,7 @@ test("dashboard filters, pagination and retries keep the doctor's totals", async
   await search.fill(appointment.appointment_code);
   await page.getByText("Retry", { exact: true }).tap();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("approved");
+  await expect(rows.first()).toContainText("Approved");
   await expect.poll(() => page.evaluate(() =>
     document.documentElement.scrollWidth - document.documentElement.clientWidth
   )).toBeLessThanOrEqual(1);
@@ -921,6 +925,84 @@ test("doctors can change their sign-in number and clear a private address", asyn
   await expect(page.locator(".dashboard-grid")).toHaveCSS("background-color", "rgb(11, 19, 34)");
   await page.locator(".logout-btn").click();
   await page.getByRole("link", { name: "Doctor", exact: true }).click();
+  await expect(page.locator(".login-btn")).toHaveText("Sign in as doctor");
   await login(page, 25);
   await expect(page).toHaveURL(/dashboard$/);
+});
+
+
+test("guided first visit, prescription history and scheduling a follow-up", async ({page: doctor, browser}, info) => {
+  const account = await register(doctor, 30, true);
+  await doctor.getByRole("link", {name:"Set working hours"}).tap();
+  const schedule = doctor.locator("form").first();
+  await schedule.locator("input[type=time]").first().fill("09:00");
+  await schedule.locator("input[type=time]").last().fill("12:00");
+  await save(doctor, () => schedule.locator("[type=submit]").tap(), "/availabilities/");
+  const patient = await browser.newPage({ ...info.project.use, baseURL: "http://127.0.0.1:8765", timezoneId:"Asia/Kolkata" });
+  try {
+    await patient.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:8765"
+      ? route.continue() : route.abort());
+    await register(patient, 31, false);
+    await expect(patient.getByText("Getting started")).toBeVisible();
+    await patient.locator("#booking-doctor").selectOption(String(account.doctor_id));
+    await patient.getByText("9:15 AM", {exact:true}).tap();
+    await patient.locator("#booking-reason").fill("First consultation");
+    const booking = await save(patient, () => patient.locator(".appointment-form [type=submit]").tap(), "/appointments/");
+    await expect(patient.locator(".dashboard-guide")).toContainText("Awaiting approval");
+    await patient.getByText("Appointment details", {exact:true}).tap();
+    await expect(patient.getByRole("dialog").getByRole("link", {name:/WhatsApp/})).toHaveAttribute("href", /^https:\/\/wa.me/);
+    await visit(doctor,"/dashboard");
+    await save(doctor, () => doctor.getByTitle("Approve appointment").tap(), "/appointments/" + booking.id + "/", "PATCH");
+    await doctor.getByText("Start consultation", {exact:true}).tap();
+    await expect(doctor.locator(".form-support-text")).toContainText("First consultation");
+    await doctor.locator("#visit-summary").fill("Internal note");
+    await doctor.locator(".prescription-row input").first().fill("Sample prescription");
+    await doctor.getByRole("button", {name:"Patient history"}).tap();
+    await expect(doctor.getByRole("dialog")).toContainText("No visits recorded");
+    await doctor.getByLabel("Close dialog").tap();
+    await save(doctor, () => doctor.getByText("Save & complete").tap(), "/chiefcomplaints/");
+    await expect(doctor.getByText("Consultation completed")).toBeVisible();
+    await doctor.getByRole("link", {name:"Back to dashboard"}).tap();
+    await expect(doctor.locator(".appointments-table")).toContainText("Completed");
+    await doctor.getByText("View consultation").tap();
+    await expect(doctor.locator(".visit-record")).toContainText("Internal note");
+    await visit(patient,"/my-visits");
+    await expect(patient.locator(".visit-record")).toContainText("Sample prescription");
+    await expect(patient.locator(".visit-record")).not.toContainText("Internal note");
+    await visit(doctor, "/dashboard");
+    await doctor.getByText("Schedule follow-up").tap();
+    await doctor.getByText("10:00 AM", {exact:true}).tap();
+    await save(doctor, () => doctor.getByText("Confirm follow-up").tap(), "/appointments/");
+    await visit(patient, "/dashboard");
+    await expect(patient.locator(".dashboard-guide")).toContainText("Approved");
+  } finally {
+    await patient.close();
+  }
+});
+
+
+test("password recovery keeps the role, confirms a password and clears the link fragment", async ({ page }) => {
+  await visit(page, "/doctor-login");
+  await page.getByText("Forgot password?").tap();
+  await expect(page.locator("form")).toContainText("doctor account");
+  await page.locator("[name=phone]").fill(phone(32));
+  await page.locator("[name=email]").fill("test@example.org");
+  await page.route("**/patients/password-reset/", route => route.fulfill({status:204}));
+  await page.locator(".login-btn").tap();
+  await expect(page.getByRole("status")).toContainText("check your email");
+  await visit(page, "/reset-password#uid=1&token=test&role=doctor");
+  await expect(page).toHaveURL(/reset-password\?role=doctor$/);
+  await page.locator("[name=new_password]").fill(password);
+  await page.locator("[name=confirm]").fill("different");
+  await page.locator(".login-btn").tap();
+  await expect(page.getByRole("alert")).toContainText("do not match");
+  await page.locator("[name=confirm]").fill(password);
+  await page.route("**/patients/password-reset/confirm/", route => {
+    expect(route.request().postDataJSON()).toEqual({uid:"1",token:"test",new_password:password});
+    return route.fulfill({status:204});
+  });
+  await page.locator(".login-btn").tap();
+  await expect(page.getByRole("status")).toContainText("Password changed");
+  await page.getByText("Back to doctor sign in").tap();
+  await expect(page.locator(".login-btn")).toHaveText("Sign in as doctor");
 });

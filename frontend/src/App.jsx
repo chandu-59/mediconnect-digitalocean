@@ -1,7 +1,7 @@
 import React, { lazy } from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from "react-router-dom";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import LoginPage from "./pages/Login";
+import LoginPage, { PasswordRecovery } from "./pages/Login";
 import Unauthorized from "./pages/Unauthorized";
 import PrivateRoute from "./components/PrivateRoute";
 import { AppShell } from "./components/Layout";
@@ -9,6 +9,7 @@ import Dashboard from "./pages/Dashboard";
 
 // Keep sign-in and its destination in one build, even if an update happens
 // while the Android WebView is in the background. Other routes load on demand.
+const MyVisits = lazy(() => import("./pages/MyVisits"));
 const DoctorsPage = lazy(() => import("./pages/DoctorsPage"));
 const PatientsPage = lazy(() => import("./pages/PatientsPage"));
 const PatientForm = lazy(() => import("./components/PatientForm"));
@@ -33,6 +34,7 @@ export default function App() {
       <Router future={{ v7_startTransition: true }}>
         <Routes>
           <Route path="/" element={<LoginPage />} />
+          <Route path="/reset-password" element={<PasswordRecovery />} />
           <Route path="/signup" element={<LoginPage register />} />
           <Route path="/doctor-login" element={<LoginPage doctor />} />
           <Route path="/doctor-signup" element={<LoginPage doctor register />} />
@@ -40,6 +42,7 @@ export default function App() {
 
           <Route element={<PrivateRoute roles={["patient", "doctor"]}><AppShell /></PrivateRoute>}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/my-visits" element={<PrivateRoute roles={["patient"]}><MyVisits /></PrivateRoute>} />
             <Route path="/my-medi-kit" element={<MediKitPage />} />
             <Route element={<PrivateRoute roles={["doctor"]}><Outlet /></PrivateRoute>}>
               <Route path="/doctors" element={<DoctorsPage />} />

@@ -158,7 +158,7 @@ function AppointmentSlots({ doctor, value, onChange, revision, disabled }) {
                   }}>
                   {today ? "Today" : weekday.format(first)}
                   <strong>
-                    {shortDate.format(first)}
+                    {shortDate.format(first)}{" "}
                     {showYear && <small> {item.date.slice(0, 4)}</small>}
                   </strong>
                   <span>{label}</span>

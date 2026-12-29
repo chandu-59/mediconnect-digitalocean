@@ -16,7 +16,7 @@ const INITIAL_FORM = (patientId) => ({
 
 const NOTE_MODES = [
   { value: "typed", label: "Free-style typing" },
-  { value: "scribble", label: "Scribble" },
+  { value: "scribble", label: "Handwritten Notes" },
 ]
 
 export default function CaseSheetForm({ patientId, onSaved }) {
@@ -100,6 +100,7 @@ export default function CaseSheetForm({ patientId, onSaved }) {
         style={{ display: "grid", gap: 16 }}
       >
         <h3>Case Sheet</h3>
+        <p>Use this for background notes on a new patient. Starting a consultation from the dashboard creates a case sheet automatically if needed.</p>
 
         {error && (
           <div className="error-text">

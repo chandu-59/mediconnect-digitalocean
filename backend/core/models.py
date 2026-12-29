@@ -302,6 +302,12 @@ class CaseSheet(models.Model):
 # Chief Complaint
 # -------------------------
 class ChiefComplaint(models.Model):
+    # Older notes were stored only against the case sheet.
+    appointment = models.OneToOneField(
+        Appointment, related_name="consultation", on_delete=models.SET_NULL,
+        null=True, blank=True,
+    )
+    is_followup = models.BooleanField(default=False)
     case_sheet = models.ForeignKey(
         CaseSheet,
         on_delete=models.CASCADE,

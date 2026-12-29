@@ -172,6 +172,7 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_THROTTLE_RATES': {
         'login': '10/minute',
+        'password_reset': '5/hour',
     },
     'EXCEPTION_HANDLER': 'core.exception_handler.api_exception_handler',
 }
@@ -251,3 +252,14 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     "TOKEN_REFRESH_SERIALIZER": "patients.tokens.SessionRefreshSerializer",
 }
+
+PASSWORD_RESET_TIMEOUT = 1800
+PASSWORD_RESET_ORIGIN = os.getenv("PASSWORD_RESET_ORIGIN", "").rstrip("/")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT") or 587)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() == "true"
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "")

@@ -962,3 +962,86 @@ class RegistrationAndPermissionTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["doctor"], doctor.id)
+
+
+class ConsultationWorkflowTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.patient = User.objects.create_user(phone="800110", name="Patient")
+        self.other = User.objects.create_user(phone="800111", name="Other")
+        self.doctor = Doctor.objects.create(first_name="Demo", phone="800112")
+        self.account = User.objects.create_user(phone=self.doctor.phone, role="doctor", doctor=self.doctor)
+        self.client.force_authenticate(self.account)
+        self.visit = Appointment.objects.create(
+            patient=self.patient, doctor=self.doctor, reason="Test visit",
+            status="approved", scheduled_at=timezone.now() + timedelta(days=1),
+        )
+        self.url = f"/patients/{self.patient.pk}/chiefcomplaints/"
+        self.payload = {
+            "appointment_id": self.visit.pk, "visit_summary": "Example notes",
+            "prescription_text": ["First entry", "Second entry"], "complete": True,
+        }
+
+    def test_first_consultation_is_atomic_and_visible_to_its_patient(self):
+        with patch("core.views.notify", side_effect=RuntimeError("rollback")):
+            with self.assertLogs("mediconnect.api", level="ERROR"):
+                self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 500)
+        self.assertFalse(CaseSheet.objects.exists())
+        self.assertFalse(Prescription.objects.exists())
+        self.visit.refresh_from_db()
+        self.assertEqual(self.visit.status, "approved")
+        saved = self.client.post(self.url, self.payload, format="multipart")
+        self.assertEqual(saved.status_code, 201, saved.data)
+        self.assertEqual(saved.data["appointment_id"], self.visit.pk)
+        self.assertEqual(len(saved.data["prescriptions"]), 2)
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 400)
+        self.assertEqual(CaseSheet.objects.count(), 1)
+        self.assertEqual(ChiefComplaint.objects.count(), 1)
+        appointment = self.client.get(f"/appointments/{self.visit.pk}/").data
+        self.assertEqual(appointment["status"], "done")
+        self.assertEqual(appointment["consultation_id"], saved.data["id"])
+        self.assertEqual(self.client.patch(f"/appointments/{self.visit.pk}/", {"status": "cancelled"}).status_code, 400)
+        self.assertEqual(self.client.get("/appointments/?for_consultation=1").data, [])
+        history = f"/patients/{self.patient.pk}/timeline/"
+        self.client.force_authenticate(self.patient)
+        visit = self.client.get(history).data[0]["cases"][0]["complaints"][0]
+        self.assertNotIn("visit_summary", visit)
+        self.assertNotIn("scribble", visit)
+        self.assertEqual(visit["doctor_name"], str(self.doctor))
+        self.assertEqual(visit["prescriptions"][0]["prescription_text"], "First entry")
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(history).data, [])
+
+    def test_visit_requires_correct_patient_doctor_and_status(self):
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 403)
+        self.client.force_authenticate(self.account)
+        self.assertEqual(self.client.post(f"/patients/{self.other.pk}/chiefcomplaints/", self.payload, format="json").status_code, 404)
+        self.visit.status = "scheduled"
+        self.visit.save()
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 400)
+        self.visit.doctor = Doctor.objects.create(first_name="Another", phone="9999")
+        self.visit.status = "approved"
+        self.visit.save()
+        self.assertEqual(self.client.post(self.url, self.payload, format="json").status_code, 404)
+        self.assertFalse(CaseSheet.objects.exists())
+
+    def test_completed_appointment_can_be_documented(self):
+        self.visit.status = "done"
+        self.visit.save()
+        sheet = CaseSheet.objects.create(patient=self.patient, clinical_notes="Existing notes")
+        self.assertEqual(self.client.get("/appointments/?for_consultation=1").data[0]["id"], self.visit.pk)
+        result = self.client.post(self.url, self.payload, format="json")
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.data["case_sheet"], sheet.pk)
+        self.assertEqual(CaseSheet.objects.get().clinical_notes, "Existing notes")
+
+    def test_overview_ignores_cancelled_and_other_patients(self):
+        self.assertFalse(self.client.get("/appointments/overview/").data["has_hours"])
+        Availability.objects.create(doctor=self.doctor, weekday=1, start_time=time(9), end_time=time(14))
+        self.assertTrue(self.client.get("/appointments/overview/").data["has_hours"])
+        for patient, state in [(self.other, "approved"), (self.patient, "cancelled"), (self.patient, "done")]:
+            Appointment.objects.create(patient=patient, doctor=self.doctor, status=state,
+                                       scheduled_at=timezone.now() + timedelta(hours=1))
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(self.client.get("/appointments/overview/").data["next"]["id"], self.visit.pk)

@@ -41,6 +41,8 @@
 }
 
 .appointment-slots {
+  margin: 0;
+  padding: 0;
   min-width: 0;
   border: 0;
 }
@@ -212,4 +214,17 @@
 
 .slot-times {
   animation: fade-in var(--transition-fast);
+}
+
+.appointment-form > div, .slot-times button, .slot-periods button { min-width: 0; }
+@media (max-width: 380px) {
+  .slot-periods button, .slot-times button { font-size: .78rem; padding-inline: 2px; }
+}
+
+.booking-doctor-field { overflow: hidden; }
+.booking-doctor-field select:focus-visible { outline-offset: -4px; }
+.booking-doctor-field select { display: block; overflow: hidden; text-overflow: ellipsis; }
+.booking-doctor-field .doctor-choice { display: none; }
+@media (max-width: 420px) {
+  .booking-doctor-field .doctor-choice { display: block; margin-top: 4px; color: var(--gray-600); }
 }

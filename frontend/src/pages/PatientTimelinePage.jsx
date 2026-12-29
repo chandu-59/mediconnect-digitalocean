@@ -7,7 +7,7 @@ export default function PatientTimelinePage() {
   return (
     <Layout>
       <section className="card">
-        <h3>Patient Timeline</h3>
+        <h3>Patient History</h3>
         <PatientSearch compact>
           {patients => <Timeline patients={patients} />}
         </PatientSearch>

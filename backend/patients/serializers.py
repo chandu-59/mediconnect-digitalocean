@@ -123,9 +123,9 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         password = attrs.pop("current_password", "")
-        if "phone" in attrs and attrs["phone"] != self.instance.phone:
+        if any(k in attrs and attrs[k] != getattr(self.instance, k) for k in ("phone", "email")):
             if not self.instance.check_password(password):
-                raise serializers.ValidationError({"current_password": "Enter your current password to change your phone number."})
+                raise serializers.ValidationError({"current_password": "Enter your current password to change your phone number or email."})
         return attrs
 
     def update(self, instance, validated_data):
@@ -150,14 +150,8 @@ class ProfileSerializer(serializers.ModelSerializer):
         return instance
 
 
-class PasswordChangeSerializer(serializers.Serializer):
-    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+class NewPasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(write_only=True, min_length=8, trim_whitespace=False)
-
-    def validate_current_password(self, value):
-        if not self.instance.check_password(value):
-            raise serializers.ValidationError("Current password is incorrect.")
-        return value
 
     def validate_new_password(self, value):
         if value != value.strip():
@@ -165,7 +159,27 @@ class PasswordChangeSerializer(serializers.Serializer):
         validate_password(value, self.instance)
         return value
 
+
+class PasswordChangeSerializer(NewPasswordSerializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_current_password(self, value):
+        if not self.instance.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
     def validate(self, attrs):
         if attrs["current_password"] == attrs["new_password"]:
             raise serializers.ValidationError({"new_password": "Choose a different password."})
         return attrs
+
+
+class RecoveryRequestSerializer(serializers.Serializer):
+    phone = serializers.CharField(max_length=15)
+    email = serializers.EmailField(max_length=254)
+    role = serializers.ChoiceField(choices=["doctor", "patient"])
+
+
+class RecoveryTokenSerializer(serializers.Serializer):
+    uid = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    token = serializers.CharField(max_length=128)

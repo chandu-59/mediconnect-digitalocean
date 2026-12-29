@@ -41,7 +41,7 @@ The public IDs are separate from numeric database keys. Existing patients receiv
 
 ## My profile
 
-Open the profile icon beside the notification bell to edit your name, phone, email, date of birth and optional address. Clear the address and save to remove it. The phone number is also your sign-in number, so changing it requires your current password. Doctors' names and contact details also update on their doctor records. The address stays private to the account.
+Open the profile icon beside the notification bell to edit your name, phone, email, date of birth and optional address. Clear the address and save to remove it. Changing your sign-in phone number or recovery email requires your current password. Doctors' names and contact details also update on their doctor records. The address stays private to the account.
 
 The dark mode switch applies immediately and is remembered in this browser. Changing your password signs you out and invalidates outstanding refresh tokens. Existing access tokens on other devices can remain valid until they expire (up to 15 minutes).
 
@@ -103,3 +103,19 @@ Appointment responses contain file metadata. The authenticated download endpoint
 - API authentication uses JWT access and refresh tokens. The frontend refreshes expired access tokens automatically.
 - The login pages offer **Install app**, which adds MediConnect to the phone's home screen. It requires HTTPS (or `localhost`). The app name and icons are in `frontend/public/`.
 - Android browsers also get **Download Android app**, which serves `frontend/public/download/mediconnect.apk`. Native Android and configured iOS apps support phone notifications.
+
+## First visits and follow-ups
+
+Run `python manage.py migrate` in `backend` before serving this version. Migration `core.0023_consultation_appointment` adds a link between each new consultation and its booking. Earlier notes remain in history with their recorded dates. The migration leaves their appointment links empty because the previous records do not identify a unique booking.
+
+1. Doctors set working hours under **Availability**. Patients choose an open time and submit a request.
+2. The doctor approves the request and selects **Start consultation** on the dashboard. **Patient history** opens alongside the visit form.
+3. **Save & complete** records the visit, prescriptions and appointment status together. It creates the first case sheet if needed. A completed booking without linked notes offers **Add visit notes**. Check history first for older appointments.
+4. **Schedule follow-up** creates a new approved booking for the agreed time and sends a notification. **Follow-up notes** records outcomes for the existing case.
+5. Patients can open **Visits & prescriptions**. To request a time change or cancellation, use the WhatsApp link in appointment details. The doctor makes the change.
+
+## Password recovery
+
+Set `PASSWORD_RESET_ORIGIN` to the public HTTPS website origin, for example `https://clinic.example.org`. Configure `DEFAULT_FROM_EMAIL`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` in the server environment. Use STARTTLS on port 587 by default. For implicit TLS on port 465 set `EMAIL_USE_TLS=false` and `EMAIL_USE_SSL=true`. Keep live credentials out of version control and restart the backend after changes.
+
+**Forgot password?** uses the phone, role and email on the account. Links expire after 30 minutes and cannot be reused after changing the password. Without an HTTPS origin, SMTP host and sender, the request screen directs users to the clinic. Test delivery to a controlled inbox before rollout.

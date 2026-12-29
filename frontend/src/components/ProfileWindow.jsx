@@ -19,6 +19,7 @@ export default function ProfileWindow({ onClose }) {
   const [profile, setProfile] = useState(null);
   const [retry, setRetry] = useState(0);
   const [section, setSection] = useState("Details");
+  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [dark, setDark] = useState(document.documentElement.dataset.theme === "dark");
   const [busy, setBusy] = useState(false);
@@ -31,6 +32,7 @@ export default function ProfileWindow({ onClose }) {
       if (controller.signal.aborted || data.id !== user.id) return;
       setProfile(data);
       setPhone(data.phone);
+      setEmail(data.email);
     }).catch(err => {
       if (!controller.signal.aborted) setError(showError(err));
     });
@@ -64,6 +66,7 @@ export default function ProfileWindow({ onClose }) {
           address: data.address.trim() || null });
         setProfile(next);
         setPhone(next.phone);
+        setEmail(next.email);
         updateIdentity(next);
         setSaved(true);
       }
@@ -102,10 +105,10 @@ export default function ProfileWindow({ onClose }) {
               <label>Date of birth<input name="date_of_birth" type="date" autoComplete="bday"
                 defaultValue={profile.date_of_birth || ""} /></label>
             </div>
-            {phone.trim() !== profile.phone && <label>Current password to change sign-in number
+            {(phone.trim() !== profile.phone || email.trim() !== profile.email) && <label>Current password to change sign-in number or email
               <input name="current_password" type="password" required autoComplete="current-password" />
             </label>}
-            <label>Email<input type="email" name="email" autoComplete="email" maxLength={254} defaultValue={profile.email} /></label>
+            <label>Email<input type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></label>
             <label>Address (optional)<textarea name="address" rows={2} maxLength={500}
               autoComplete="street-address" defaultValue={profile.address || ""} /></label>
           </fieldset>
