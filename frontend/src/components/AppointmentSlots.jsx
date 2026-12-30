@@ -138,7 +138,7 @@ function AppointmentSlots({ doctor, value, onChange, revision, disabled }) {
         <p role="status">Checking availability…</p>
       ) : !day ? (
         <p role="status">No open slots {start ? "from this date onward" : "for this doctor"}.{" "}
-          {start ? "Try earlier dates." : "Choose another doctor or check back later."}</p>
+          {start ? "Try earlier dates." : "Please check back later."}</p>
       ) : (
         <>
           <div className="slot-dates" role="group" aria-label="Available dates">

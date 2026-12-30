@@ -401,10 +401,18 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_permissions(self):
+        if self.action == "partial_update" and getattr(self.request.user, "role", None) == "patient":
+            return [IsAuthenticated(), IsPatient()]
         if self.action in ("update", "partial_update", "destroy"):
-            if getattr(self.request.user, "role", None) != "doctor":
-                return [IsAuthenticated(), IsDoctor()]
+            return [IsAuthenticated(), IsDoctor()]
         return super().get_permissions()
+
+    def partial_update(self, request, *args, **kwargs):
+        if request.user.role == "patient" and (
+            not isinstance(request.data, dict) or set(request.data) != {"scheduled_at"}
+        ):
+            raise PermissionDenied("Patients can only change the appointment date and time.")
+        return super().partial_update(request, *args, **kwargs)
 
     def get_queryset(self):
         qs = Appointment.objects.order_by("-scheduled_at", "-pk")
@@ -557,12 +565,20 @@ class AppointmentViewSet(AuditLogMixin, viewsets.ModelViewSet):
                 return
         serializer.save()
 
+    @transaction.atomic
     def perform_update(self, serializer):
         if self.request.FILES:
             raise ValidationError({"attachments": ["Attach files when booking an appointment."]})
         old_status = serializer.instance.status
         old_time = serializer.instance.scheduled_at
         appointment = serializer.save()
+        if self.request.user.role == "patient":
+            notify_doctor(
+                appointment.doctor_id, "appointment_status",
+                f"{display_name(self.request.user)} rescheduled their appointment to "
+                f"{describe_time(appointment.scheduled_at)} IST. Awaiting your approval.",
+            )
+            return
         if not appointment.patient_id:
             return
         if appointment.scheduled_at != old_time and appointment.status == "approved":

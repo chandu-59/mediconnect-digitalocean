@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.db import transaction
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
 
 from .booking import busy_intervals, fits_window, slot_lengths
@@ -291,14 +292,26 @@ class AppointmentSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         doctor = Doctor.objects.select_for_update().get(pk=instance.doctor_id)
         instance = Appointment.objects.select_for_update().get(pk=instance.pk)
+        request = self.context.get("request")
+        if request and request.user.role == "patient":
+            # Recheck under the lock in case the doctor just approved or cancelled it.
+            if instance.patient_id != request.user.pk or instance.status not in ("scheduled", "rescheduled"):
+                raise PermissionDenied("Only appointments awaiting approval can be rescheduled.")
+            start = validated_data["scheduled_at"]
+            if start <= timezone.now() or start == instance.scheduled_at:
+                raise serializers.ValidationError({"scheduled_at": "Choose a different future time."})
+            # A patient chooses a new published slot, including its configured duration.
+            minutes = self.check_slot(doctor, start)
+            return super().update(instance, {
+                "scheduled_at": start, "duration_minutes": minutes, "status": "rescheduled",
+            })
         if (instance.status == "done" and hasattr(instance, "consultation")
                 and ("scheduled_at" in validated_data or validated_data.get("status", "done") != "done")):
             raise serializers.ValidationError({"detail": "This visit is already completed. Schedule a follow-up instead."})
         reopening = instance.status == "cancelled" and validated_data.get("status", "cancelled") != "cancelled"
         if "scheduled_at" in validated_data or reopening:
             self.check_slot(doctor, validated_data.get("scheduled_at", instance.scheduled_at), instance)
-        # Only the assigned doctor can update an appointment. Older clients
-        # also send "rescheduled" when moving it to a new time.
+        # Doctor changes approve the new time, including older clients sending "rescheduled".
         active = ("scheduled", "approved", "rescheduled")
         if (validated_data.get("scheduled_at", instance.scheduled_at) != instance.scheduled_at
                 and instance.status in active and validated_data.get("status", instance.status) in active):

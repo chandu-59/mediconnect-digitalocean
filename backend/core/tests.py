@@ -360,6 +360,64 @@ class BookingSlotTests(TestCase):
         self.assertEqual(self.client.get(self.url).json()["days"], [])
         self.assertEqual(Appointment.objects.count(), 1)
 
+    def test_patient_can_move_pending_visit_again_and_release_old_slot(self):
+        doctor_user = User.objects.create_user(phone="103", role="doctor", doctor=self.doctor)
+        Availability.objects.create(doctor=self.doctor, weekday=0, start_time=time(10), end_time=time(11))
+        Availability.objects.create(doctor=self.doctor, weekday=1, start_time=time(12), end_time=time(13), slot_minutes=30)
+        original = self.now.replace(hour=10, minute=0)
+        visit = Appointment.objects.create(
+            doctor=self.doctor, patient=self.patient, scheduled_at=original, reason="Follow-up",
+        )
+        report = AppointmentAttachment.objects.create(
+            appointment=visit, name="report.pdf", size=3, content_type="application/pdf", content=b"abc",
+        )
+        for minute in (0, 30):
+            new_time = (original + timedelta(days=1)).replace(hour=12, minute=minute)
+            moved = self.client.patch(f"/appointments/{visit.pk}/", {"scheduled_at": new_time.isoformat()}, format="json")
+            self.assertEqual(moved.status_code, 200, moved.data)
+            self.assertEqual(moved.data["status"], "rescheduled")
+            self.assertEqual(moved.data["scheduled_at"], new_time.isoformat())
+            self.assertEqual(moved.data["duration_minutes"], 30)
+            self.assertEqual(moved.data["appointment_code"], visit.appointment_code)
+            self.assertEqual(moved.data["attachments"][0]["id"], report.pk)
+            self.assertEqual(moved.data["reason"], visit.reason)
+            days = self.client.get(self.url).json()["days"]
+            self.assertIn(original.isoformat(), days[0]["slots"])
+            self.assertNotIn(new_time.isoformat(), days[1]["slots"])
+        self.assertEqual(doctor_user.notifications.filter(kind="appointment_status").count(), 2)
+        self.assertFalse(self.patient.notifications.exists())
+        self.client.force_authenticate(doctor_user)
+        approved = self.client.patch(f"/appointments/{visit.pk}/", {"status": "approved"})
+        self.assertEqual(approved.data["status"], "approved")
+
+    def test_patient_reschedule_requires_own_pending_visit_and_free_future_slot(self):
+        Availability.objects.create(doctor=self.doctor, weekday=0, start_time=time(9), end_time=time(11))
+        original = self.now.replace(hour=10, minute=0)
+        visit = Appointment.objects.create(doctor=self.doctor, patient=self.patient, scheduled_at=original)
+        path = f"/appointments/{visit.pk}/"
+        payload = {"scheduled_at": original.replace(minute=30).isoformat()}
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.patch(path, payload).status_code, 404)
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(self.client.put(path, payload).status_code, 403)
+        self.assertEqual(self.client.delete(path).status_code, 403)
+        for extra in ({"status": "approved"}, {"reason": "changed"}, {"patient": self.other.pk},
+                      {"doctor": self.doctor.pk}, {"duration_minutes": 1}, {"attachments": []}):
+            self.assertEqual(self.client.patch(path, {**payload, **extra}, format="json").status_code, 403)
+        Appointment.objects.create(
+            doctor=self.doctor, patient=self.other, scheduled_at=original.replace(minute=15),
+        )
+        for hour, minute in ((9, 0), (10, 0), (10, 15), (10, 35), (11, 0)):
+            response = self.client.patch(path, {"scheduled_at": original.replace(hour=hour, minute=minute).isoformat()})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("scheduled_at", response.data)
+        for status in ("approved", "done", "cancelled"):
+            Appointment.objects.filter(pk=visit.pk).update(status=status)
+            self.assertEqual(self.client.patch(path, payload).status_code, 403)
+            visit.refresh_from_db()
+            self.assertEqual(visit.status, status)
+            self.assertEqual(visit.scheduled_at, original)
+
     def test_off_grid_reschedule_blocks_both_overlapping_starts(self):
         Availability.objects.create(doctor=self.doctor, weekday=0, start_time=time(12), end_time=time(13))
         doctor_user = User.objects.create_user(phone="103", role="doctor", doctor=self.doctor)

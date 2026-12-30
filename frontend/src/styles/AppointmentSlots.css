@@ -12,6 +12,92 @@
   font-size: 0.8rem;
 }
 
+.booking-files {
+  min-width: 0;
+  border: 0;
+}
+
+.booking-files ul {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+  list-style: none;
+}
+
+.booking-files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 6px 12px;
+  border: 1px solid var(--gray-200);
+  background: var(--gray-50);
+  border-radius: var(--radius-md);
+  color: var(--gray-800);
+  font-size: .875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.booking-files li small {
+  display: block;
+  color: var(--gray-600);
+  margin-top: 2px;
+}
+
+.booking-files li button {
+  height: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--gray-700);
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.booking-files li button:hover {
+  background: var(--gray-200);
+}
+
+.booking-files .file-picker {
+  width: 100%;
+  min-height: 44px;
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--link-color, var(--primary-blue-dark));
+}
+
+.file-picker:focus-within {
+  outline: 3px solid var(--primary-blue);
+  outline-offset: 2px;
+}
+
+.reschedule-button {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+
+.reschedule-summary {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--gray-50);
+  color: var(--gray-800);
+}
+
+.reschedule-summary p {
+  margin: 0;
+  text-wrap: balance;
+}
+
+.reschedule-summary time {
+  display: inline-block;
+}
+
+.reschedule-summary .booking-hint {
+  margin-top: 4px;
+}
+
 .appointment-form [role="alert"] {
   color: var(--danger-red-dark);
   font-size: 0.9rem;

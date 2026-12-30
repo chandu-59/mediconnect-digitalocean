@@ -419,6 +419,13 @@ test("patient can recover from a slot taken during booking", async ({ page }) =>
   await page.setViewportSize({ width: 320, height: 568 });
   await form.getByLabel("Reason").fill("Follow-up");
   await form.locator("#reports").setInputFiles({ name: reportName, mimeType: "application/pdf", buffer: twoPageReport() });
+  const selected = form.getByRole("list", { name: "Selected attachments" });
+  await expect(selected).toContainText(reportName);
+  await form.locator("#reports").setInputFiles({ name: "extra.pdf", mimeType: "application/pdf", buffer: twoPageReport() });
+  await expect(selected.getByRole("listitem")).toHaveCount(2);
+  expect(await form.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await selected.getByRole("button", { name: "Remove extra.pdf" }).tap();
+  await expect(selected.getByRole("listitem")).toHaveCount(1);
   const taken = await page.request.post("/appointments/", {
     headers: other.headers, data: { doctor: doctorId, scheduled_at: date + "T09:15:00+05:30" },
   });
@@ -431,8 +438,47 @@ test("patient can recover from a slot taken during booking", async ({ page }) =>
   await form.getByText("9:45 AM").tap();
   const booked = await save(page, () => submit.tap(), "/appointments/");
   expect(booked.reason).toBe("Follow-up");
+  expect(booked.attachments).toHaveLength(1);
   expect(booked.attachments[0].name).toBe(reportName);
   expect(booked.scheduled_at).toBe(date + "T09:45:00+05:30");
+
+  const nextDay = "2036-03-04";
+  const tomorrow = await page.request.post("/availability-overrides/", {
+    headers: doctor.headers, data: { date: nextDay, start_time: "10:00", end_time: "11:00" },
+  });
+  expect(tomorrow.status()).toBe(201);
+  await page.getByRole("button", { name: "Appointment details" }).tap();
+  const reschedule = page.getByRole("button", { name: "Reschedule appointment" });
+  await reschedule.tap();
+  const picker = page.getByRole("dialog", { name: "Reschedule appointment" });
+  const confirm = picker.getByRole("button", { name: "Confirm new time" });
+  await expect(confirm).toBeDisabled();
+  await picker.getByRole("button", { name: /Tuesday/ }).tap();
+  await picker.getByText("10:15 AM", { exact: true }).tap();
+  expect(await picker.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const endpoint = "/appointments/" + booked.id + "/";
+  const moved = await save(page, () => confirm.tap(), endpoint, "PATCH");
+  expect(moved.status).toBe("rescheduled");
+  expect(moved.scheduled_at).toBe(nextDay + "T10:15:00+05:30");
+  expect(moved.attachments).toEqual(booked.attachments);
+  await expect(page.locator(".dashboard-guide")).toContainText(/10:15\s*am/i);
+  await expect(page.locator(".booking-confirmation")).toContainText(/Rescheduled to.*10:15/i);
+  await expect(page.locator(".appointments-table .badge")).toContainText("awaiting approval");
+  await page.getByText("View details").tap();
+  await reschedule.tap();
+  await picker.getByText("9:45 AM", { exact: true }).tap();
+  // Let the server see the approval before the patient's next notification poll.
+  await page.route("**/notifications/", route => route.fulfill({ json: { notifications: [], unread_count: 0 } }));
+  const approval = await page.request.patch(endpoint, { headers: doctor.headers, data: { status: "approved" } });
+  expect(approval.status()).toBe(200);
+  await confirm.tap();
+  await expect(page.getByRole("alert")).toContainText("can no longer be rescheduled");
+  await expect(page.locator(".dashboard-guide")).toContainText("Approved");
+  await expect(page.locator(".dashboard-guide")).toContainText(/10:15\s*am/i);
+  await expect(page.locator(".appointments-table .badge")).toHaveText("Approved");
+  await page.getByText("View details").tap();
+  await expect(reschedule).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Ask your doctor on WhatsApp/ })).toBeVisible();
 });
 
 test("doctor availability, patient booking, appointment updates, notifications and Medi-Kit", async ({ page: doctor, browser }, info) => {
@@ -473,6 +519,8 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await upload.setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("invalid") });
     await patient.locator(".appointment-form [type=submit]").tap();
     await expect(patient.locator(".appointment-form [role=alert]")).toContainText("Choose a PDF");
+    await patient.getByRole("button", { name: "Remove invalid.png" }).tap();
+    await expect(patient.locator(".appointment-form [role=alert]")).toHaveCount(0);
     await upload.setInputFiles([
       { name: reportName, mimeType: "application/pdf", buffer: twoPageReport() },
       { name: "apple-touch-icon.png", mimeType: "image/png", buffer: readFileSync("../../frontend/public/icons/apple-touch-icon.png") },
@@ -485,6 +533,10 @@ test("doctor availability, patient booking, appointment updates, notifications a
     expect(appointment.scheduled_at).toMatch(/T10:30:00\+05:30$/);
     await expect(dates).toBeHidden();
     await expect(patient.locator(".appointment-details-button")).toContainText("3 files");
+    const doctorCell = patient.locator('.appointments-table td[data-label="Doctor"]');
+    expect(await doctorCell.evaluate(cell => Math.abs(
+      cell.getBoundingClientRect().right - cell.querySelector(".appt-code").getBoundingClientRect().right
+    )), "Booking code aligns with the doctor name").toBeLessThanOrEqual(1);
     const bookingSearch = patient.getByRole("searchbox");
     await bookingSearch.tap();
     await bookingSearch.fill(appointment.appointment_code);
@@ -516,6 +568,10 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await expect(doctor.locator(".notif-item").first()).toContainText("Sky");
     await save(doctor, () => doctor.getByText("Mark all read").tap(), "/read-all/");
     await doctor.locator(".notif-bell").tap();
+    const reason = doctor.locator(".appt-patient .appt-reason");
+    await expect(reason).toHaveText("Sandbox visit");
+    expect(await reason.evaluate(el => el.parentElement.clientWidth - el.clientWidth),
+      "Visit reason spans the card without squeezing the patient name").toBeLessThanOrEqual(1);
     await checkReport(doctor, true);
     await doctor.getByText(/View apple-touch-icon/).tap();
     await expect.poll(() => doctor.locator('img[alt="apple-touch-icon.png"]').evaluateAll(imgs => imgs[0]?.naturalWidth)).toBeGreaterThan(0);

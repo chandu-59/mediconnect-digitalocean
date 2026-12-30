@@ -1,6 +1,6 @@
 const patientSteps = [
   ["#book-appointment", "Book an appointment", "Choose a doctor and time, then describe your visit. You can attach up to three reports or photos before sending your request."],
-  [".appt-toolbar-controls", "Track your appointments", "Search by doctor or booking code. Awaiting approval means your doctor still needs to confirm. Open appointment details to request changes on WhatsApp."],
+  [".appt-toolbar-controls", "Track your appointments", "Search by doctor or booking code. Open appointment details to reschedule while awaiting approval. For approved visits, contact your doctor to request a change."],
   [".appt-toolbar .btn-primary", "Your Medi-Kit", "Check which medicines your doctor provided, request a kit or ask for a renewal."],
   ['.nav-links a[href="/my-visits"]', "Visits & prescriptions", "Open Visits & prescriptions in the menu to see past visits and prescriptions saved by your doctor."],
 ];

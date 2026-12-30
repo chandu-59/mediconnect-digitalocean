@@ -59,7 +59,9 @@ See [iOS installation, native builds and sandbox tests](ios/README.md). The logi
 
 ## Appointment booking
 
-Patients choose a doctor on the dashboard to see the next three available dates and the number of openings on each. The arrows show earlier or later dates. All booking times use India Standard Time (IST).
+Patients open **Book appointment** on the dashboard and choose a doctor to see the next three available dates and the number of openings on each. The arrows show earlier or later dates. All booking times use India Standard Time (IST).
+
+While a request awaits approval, patients can open **Appointment details** or **View details** and select **Reschedule appointment**. The patient can send only `scheduled_at` to `PATCH /appointments/{id}/`. The new slot determines the duration. The booking keeps its ID, reason and attachments, and the doctor receives a notification. The request remains pending with status `rescheduled`. Patients contact the doctor to change approved visits.
 
 Doctors can set **Slot duration (minutes)** for each weekly window and one-day override in **Availability**. The default is 15 minutes. Slots start at the beginning of the window and must end by closing time. One-day overrides replace weekly hours for that date. If all overrides on a date are inactive, the doctor is unavailable that day.
 
@@ -85,7 +87,9 @@ Both search endpoints accept `search`, `page` (starting at 1) and `page_size` (1
 
 ## Appointment attachments
 
-On the dashboard, patients can tap **View details** to see the files attached to a booking. Doctors can open files under the patient's name. Images and PDFs open inside MediConnect with zoom controls. For multi-page PDFs, use the arrows to change pages. Password-protected PDFs prompt for the document password. The viewer loads PDF.js and its supporting files from the app itself.
+In **Book appointment**, patients can add files together or separately. Each selected file appears under **Attachments** with its size and a remove button. Files upload when the patient submits the booking.
+
+On the dashboard, patients can tap **View details** to see the files attached to a booking. Doctors can open files under the patient's name. Images and PDFs open inside MediConnect with zoom controls and pinch gestures. Scroll through multi-page PDFs continuously. Password-protected PDFs prompt for the document password. The viewer loads PDF.js and its supporting files from the app itself.
 
 Review `python manage.py migrate --plan` before deploying. If `core.0018_remove_chiefcomplaint_voice_note` is pending, it deletes legacy voice files and drops their database field. Preserve those files and the database together before running that migration. The container entrypoint runs pending migrations by default. The new attachment feature requires `core.0020_appointment_attachment`. Patients may include up to three PDF, JPEG or PNG files of up to 5 MiB each when booking. Reports are stored in a separate database table and deleted with the appointment. Include their size and privacy requirements when planning database storage, backups and retention.
 

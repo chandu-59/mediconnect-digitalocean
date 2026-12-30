@@ -121,6 +121,15 @@
   overflow-wrap: anywhere;
 }
 
+.appointments-table time {
+  display: block;
+  text-wrap: balance;
+}
+
+.doctor-appointments-table td {
+  vertical-align: top;
+}
+
 .appointments-table .badge {
   white-space: nowrap;
 }
@@ -682,6 +691,13 @@
     text-align: left;
   }
 
+  .appointments-table td[data-label="Doctor"]::before,
+  .appointments-table .appt-patient::before {
+    align-self: start;
+    line-height: 1.5rem;
+  }
+
+  .appt-patient .appt-reason,
   .appt-patient .report-list,
   .appt-schedule .appt-reschedule,
   .appt-schedule .row-error {

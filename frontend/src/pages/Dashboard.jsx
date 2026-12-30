@@ -180,7 +180,7 @@ const buildWhatsappUrl = ({ phone, doctor, doctor_name, scheduled_at, appointmen
    Main Component
 ============================== */
 
-function ScheduleFollowUp({ appointment, onClose, onSaved }) {
+function AppointmentTimeDialog({ appointment, onClose, onSaved, reschedule = false, onUnavailable }) {
   const [time, setTime] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -191,33 +191,55 @@ function ScheduleFollowUp({ appointment, onClose, onSaved }) {
   }, []);
 
   async function submit() {
+    if (!time || busy) return;
     setBusy(true);
     try {
-      await Api.createAppt({ doctor: appointment.doctor, patient: appointment.patient,
-        reason: "Follow-up visit", scheduled_at: time, status: "approved" });
-      onSaved();
+      const saved = reschedule
+        ? await Api.updateAppt(appointment.id, { scheduled_at: time })
+        : await Api.createAppt({ doctor: appointment.doctor, patient: appointment.patient,
+            reason: "Follow-up visit", scheduled_at: time, status: "approved" });
+      onSaved(saved);
     } catch (err) {
-      select("", err.data?.scheduled_at?.[0] || "Unable to book the follow-up. Choose another time.");
-      setRevision(n => n + 1);
+      if (reschedule && [403, 404].includes(err.status)) {
+        onUnavailable();
+      } else if (err.data?.scheduled_at) {
+        select("", "That time is no longer available. Please choose another slot.");
+        setRevision(n => n + 1);
+      } else {
+        setError("Could not save this time. Please try again.");
+      }
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <ModalCard title="Schedule follow-up" onClose={onClose}>
-      <strong>{appointment.patient_name}</strong>
-      <p className="visit-help">Choose a time agreed with the patient. The new appointment will be approved and the patient will be notified.</p>
-      <AppointmentSlots doctor={appointment.doctor} value={time} onChange={select} disabled={busy} revision={revision} />
-      {error && <p role="alert">{error}</p>}
-      <button type="button" className="btn btn-primary" disabled={!time || busy} onClick={submit}>
-        {busy ? "Booking…" : "Confirm follow-up"}
-      </button>
+    <ModalCard title={reschedule ? "Reschedule appointment" : "Schedule follow-up"} onClose={onClose}>
+      <div className="appointment-form">
+        {reschedule ? (
+          <div className="reschedule-summary">
+            <strong>{appointment.doctor_name}</strong>
+            <p>Currently booked for <time dateTime={appointment.scheduled_at}>{formatDateTime(appointment.scheduled_at)}</time></p>
+            <p className="booking-hint">Your doctor will need to approve the new time.</p>
+          </div>
+        ) : (
+          <div>
+            <strong>{appointment.patient_name}</strong>
+            <p className="visit-help">Choose a time agreed with the patient. The new appointment will be approved and the patient will be notified.</p>
+          </div>
+        )}
+        <AppointmentSlots doctor={appointment.doctor} value={time} onChange={select} disabled={busy} revision={revision} />
+        {error && <p role="alert">{error}</p>}
+        {reschedule && time && <p className="booking-summary" role="status">{formatDateTime(time)}</p>}
+        <button type="button" className="btn btn-primary" disabled={!time || busy} onClick={submit}>
+          {busy ? "Saving…" : reschedule ? "Confirm new time" : "Confirm follow-up"}
+        </button>
+      </div>
     </ModalCard>
   );
 }
 
-function DashboardSummary({ doctor, booking, onDetails }) {
+function DashboardSummary({ doctor, bookingResult, onDetails }) {
   const { appointmentUpdate } = useOutletContext();
   const [overview, setOverview] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -230,7 +252,7 @@ function DashboardSummary({ doctor, booking, onDetails }) {
       if (!controller.signal.aborted) setOverview({ failed: true });
     });
     return () => controller.abort();
-  }, [booking, retry, appointmentUpdate]);
+  }, [bookingResult, retry, appointmentUpdate]);
 
   if (!overview) return null;
   if (overview.failed) return <p role="alert">Could not load your dashboard summary. <button className="btn" onClick={() => setRetry(n => n + 1)}>Retry summary</button></p>;
@@ -266,9 +288,11 @@ export default function Dashboard() {
   );
   const stats = data?.stats;
   const [bookingOpen, setBookingOpen] = useState(false);
-  const [booking, setBooking] = useState(null);
+  const [bookingResult, setBookingResult] = useState(null);
+  const booking = bookingResult?.appointment;
   const [saving, setSaving] = useState({});
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [rescheduling, setRescheduling] = useState(false);
   const [rowError, setRowError] = useState({});
   const [followUp, setFollowUp] = useState(null);
   const [followUpSaved, setFollowUpSaved] = useState(false);
@@ -279,7 +303,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (lastUpdate.current === appointmentUpdate) return;
     lastUpdate.current = appointmentUpdate;
-    setBooking(null);
+    setBookingResult(null);
     refresh();
   }, [appointmentUpdate, refresh]);
 
@@ -297,13 +321,16 @@ export default function Dashboard() {
 
   const handleBooking = useCallback(created => {
     setBookingOpen(false);
-    setBooking(created);
+    setBookingResult({ appointment: created });
     setFilters(initialFilters);
   }, [setFilters]);
 
   const closeAppointmentDetails = useCallback(() => {
+    setRescheduling(false);
     setSelectedAppointment(null);
   }, []);
+
+  const canReschedule = ["scheduled", "rescheduled"].includes(selectedAppointment?.status);
 
   const updateAppt = useCallback(
     async (id, updates) => {
@@ -361,10 +388,15 @@ export default function Dashboard() {
 
   return (
     <Layout>
-      {followUp && <ScheduleFollowUp appointment={followUp} onClose={() => setFollowUp(null)}
+      {followUp && <AppointmentTimeDialog appointment={followUp} onClose={() => setFollowUp(null)}
         onSaved={() => { setFollowUp(null); setFollowUpSaved(true); setFilters(initialFilters); }} />}
       {followUpSaved && <p role="status">Follow-up scheduled. The patient has been notified. <button className="btn btn-sm" onClick={() => setFollowUpSaved(false)}>Dismiss</button></p>}
-      <DashboardSummary doctor={isDoctor} booking={booking} onDetails={setSelectedAppointment} />
+      {bookingResult?.unavailable && (
+        <p role="alert">This appointment can no longer be rescheduled. Check its latest status.
+          {" "}<button className="btn btn-sm" onClick={() => setBookingResult(null)}>Dismiss</button>
+        </p>
+      )}
+      <DashboardSummary doctor={isDoctor} bookingResult={bookingResult} onDetails={setSelectedAppointment} />
       <div className="appointments-page">
         {user?.role === "patient" && (
           <div>
@@ -379,7 +411,7 @@ export default function Dashboard() {
             )}
             {booking && (
               <p role="status" className="booking-confirmation">
-                Requested for {formatDateTime(booking.scheduled_at)}. Awaiting doctor approval.{" "}
+                {booking.status === "rescheduled" ? "Rescheduled to" : "Requested for"} {formatDateTime(booking.scheduled_at)}. Awaiting doctor approval.{" "}
                 <button type="button" onClick={() => setSelectedAppointment(booking)}>
                   View booking {booking.appointment_code}
                 </button>
@@ -488,11 +520,29 @@ export default function Dashboard() {
       {showMediKit && user?.role === "patient" && (
         <MediKitPopup onClose={() => setShowMediKit(false)} />
       )}
-      {selectedAppointment && user?.role === "patient" && (
+      {selectedAppointment && user?.role === "patient" && (rescheduling && canReschedule ? (
+        <AppointmentTimeDialog appointment={selectedAppointment} reschedule
+          onClose={() => setRescheduling(false)}
+          onSaved={updated => {
+            closeAppointmentDetails();
+            setBookingResult({ appointment: updated });
+            refresh();
+          }}
+          onUnavailable={() => {
+            closeAppointmentDetails();
+            setBookingResult({ unavailable: true });
+            refresh();
+          }}
+        />
+      ) : (
         <ModalCard
           title={`Appointment ${selectedAppointment.appointment_code || `#${selectedAppointment.id}`}`}
           onClose={closeAppointmentDetails}
         >
+          {canReschedule && (
+            <button type="button" className="btn btn-primary reschedule-button"
+              onClick={() => setRescheduling(true)}>Reschedule appointment</button>
+          )}
           <AppointmentAttachments appointment={selectedAppointment} />
           <dl className="appointment-details-list">
             <AppointmentDetail label="Appointment ID" value={selectedAppointment.appointment_code} />
@@ -506,16 +556,16 @@ export default function Dashboard() {
             <AppointmentDetail label="Created at" value={formatDateTime(selectedAppointment.created_at)} />
           </dl>
           {["scheduled", "approved", "rescheduled"].includes(selectedAppointment.status) && (
-            <p className="visit-help">Need to cancel or change the time?{" "}
+            <p className="visit-help">{canReschedule ? "Need to cancel?" : "Need to cancel or change the time?"}{" "}
               {selectedAppointment.doctor_phone
                 ? <a href={buildWhatsappUrl({ ...selectedAppointment, phone: selectedAppointment.doctor_phone })}
                     target="_blank" rel="noopener noreferrer">Ask your doctor on WhatsApp</a>
-                : "Contact your clinic."} Your booking stays unchanged until the doctor updates it.
+                : "Contact your clinic."}{!canReschedule && " Your booking stays unchanged until the doctor updates it."}
             </p>
           )}
           {selectedAppointment.status === "done" && <Link to="/my-visits">See visits and prescriptions</Link>}
         </ModalCard>
-      )}
+      ))}
     </Layout>
   );
 }
@@ -572,10 +622,14 @@ const AppointmentResults = React.memo(function AppointmentResults({
                     aria-label={`View appointment ${a.appointment_code || a.id}`}
                   >
                     <td data-label="Doctor">
-                      <strong>{a.doctor_name}</strong>
-                      <div className="appt-code">{a.appointment_code}</div>
+                      <div>
+                        <strong>{a.doctor_name}</strong>
+                        <div className="appt-code">{a.appointment_code}</div>
+                      </div>
                     </td>
-                    <td data-label="Date & Time">{formatDateTime(a.scheduled_at)}</td>
+                    <td data-label="Date & Time">
+                      <time dateTime={a.scheduled_at}>{formatDateTime(a.scheduled_at)}</time>
+                    </td>
                     <td data-label="Status">
                       <span className={statusClass(a.status)}>{statusLabel(a.status)}</span>
                     </td>
@@ -628,7 +682,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
       {/* Doctor View */}
       {isDoctor && (
         <div className="appointments-table-wrapper">
-          <table className="appointments-table">
+          <table className="appointments-table doctor-appointments-table">
             <thead>
               <tr>
                 <th>Patient</th>
@@ -644,7 +698,7 @@ const AppointmentResults = React.memo(function AppointmentResults({
                     <td data-label="Patient" className="appt-patient">
                       <div>
                         <strong>{a.patient_name}</strong>
-                      <div className="appt-code">{a.patient_code}</div>
+                        <div className="appt-code">{a.patient_code}</div>
                         <div className="appt-code">{a.appointment_code}</div>
                       </div>
                       {a.reason && <p className="appt-reason">{a.reason}</p>}
