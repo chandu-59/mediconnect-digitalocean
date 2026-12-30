@@ -3,17 +3,12 @@
 /* ===== Page Grid ===== */
 .appointments-page {
   display: grid;
-  grid-template-columns: minmax(348px, 1fr) minmax(0, 2.35fr);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 24px;
   flex: 1;
   margin: 0 auto;
   width: 100%;
-}
-
-/* Doctor view - full width without form */
-.appointments-page.doctor-view {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 100%;
 }
 
 .appointments-page > * {
@@ -21,31 +16,6 @@
 }
 
 /* ===== Card Styles ===== */
-
-/* Left side (Form) */
-.form-container {
-  background: var(--white);
-  padding: 26px;
-  border-radius: 16px;
-  box-shadow: var(--shadow-md);
-  border: 1px solid rgba(37, 99, 235, 0.08);
-  height: fit-content;
-}
-
-.form-container h3 {
-  margin: 0 0 20px 0;
-  font-size: 1.3rem;
-  font-weight: 700;
-  color: var(--primary-blue);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.form-container h3::before {
-  content: '📋';
-  font-size: 1.4rem;
-}
 
 .appointment-form {
   display: grid;
@@ -60,7 +30,7 @@
   max-width: 100%;
 }
 
-/* Right side (Appointments) */
+/* Appointments */
 .appointments-container .card {
   background: var(--white);
   border-radius: 16px;
@@ -613,19 +583,12 @@
 }
 
 /* ===== Responsive ===== */
-@media (max-width: 1024px) {
-  .appointments-page {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 860px) {
   .appointments-page {
     gap: 16px;
   }
 
-  .appointments-container .card,
-  .form-container {
+  .appointments-container .card {
     padding: 16px;
     border-radius: 14px;
   }
@@ -770,7 +733,6 @@
     flex-basis: 100%;
   }
 
-  .form-container h3,
   .appointments-container h3 {
     font-size: 1.125rem;
   }

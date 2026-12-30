@@ -6,7 +6,27 @@ import "../styles/AppointmentAttachments.css";
 
 const pdfAssets = import.meta.env.DEV ? "/node_modules/pdfjs-dist/" : import.meta.env.BASE_URL + "pdfjs/";
 
-function PdfPage({ pdf, number }) {
+function PdfPage({ pdf, number, viewport }) {
+  const container = useRef(null);
+  const [nearby, setNearby] = useState(false);
+  const [ratio, setRatio] = useState("1 / 1.414");
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setNearby(entry.isIntersecting), {
+      root: viewport.current, rootMargin: "600px 0px",
+    });
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [viewport]);
+
+  return (
+    <div ref={container} className="report-page" style={{ aspectRatio: ratio }}>
+      {nearby && <PageCanvas pdf={pdf} number={number} setRatio={setRatio} />}
+    </div>
+  );
+}
+
+function PageCanvas({ pdf, number, setRatio }) {
   const canvas = useRef(null);
   const [status, setStatus] = useState("loading");
 
@@ -17,8 +37,8 @@ function PdfPage({ pdf, number }) {
     async function draw() {
       page = await pdf.getPage(number);
       if (!active) return;
-      // Keep one page in memory, with enough detail to zoom in on a phone.
       const { width, height } = page.getViewport({ scale: 1 });
+      setRatio(width / height);
       const scale = Math.min(1800 / width, 4096 / height, Math.sqrt(4e6 / (width * height)));
       const viewport = page.getViewport({ scale });
       const target = canvas.current;
@@ -34,7 +54,7 @@ function PdfPage({ pdf, number }) {
       render?.cancel();
       page?.cleanup();
     };
-  }, [pdf, number]);
+  }, [pdf, number, setRatio]);
 
   return (
     <>
@@ -45,12 +65,92 @@ function PdfPage({ pdf, number }) {
   );
 }
 
+const PdfDocument = React.memo(function PdfDocument({ pdf, viewport }) {
+  return Array.from({ length: pdf.numPages }, (_, i) => (
+    <PdfPage key={i} pdf={pdf} number={i + 1} viewport={viewport} />
+  ));
+});
+
+function ReportViewer({ pdf, url, name, onError }) {
+  const viewport = useRef(null);
+  const [zoom, setZoom] = useState(100);
+  const anchor = useRef(null);
+  const currentZoom = useRef(100);
+
+  function zoomTo(value, x, y) {
+    const el = viewport.current;
+    anchor.current = {
+      left: (el.scrollLeft + x) / el.scrollWidth,
+      top: (el.scrollTop + y) / el.scrollHeight,
+      x, y,
+    };
+    setZoom(Math.max(100, Math.min(300, Math.round(value))));
+  }
+
+  // Keep the point under the fingers in place as the document changes size.
+  React.useLayoutEffect(() => {
+    currentZoom.current = zoom;
+    if (!anchor.current) return;
+    const el = viewport.current;
+    const { left, top, x, y } = anchor.current;
+    el.scrollLeft = left * el.scrollWidth - x;
+    el.scrollTop = top * el.scrollHeight - y;
+  }, [zoom]);
+
+  useEffect(() => {
+    const el = viewport.current;
+    let start;
+    function handleTouch(event) {
+      if (event.touches.length !== 2) {
+        start = null;
+        return;
+      }
+      if (event.cancelable) event.preventDefault();
+      const [a, b] = event.touches;
+      const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (!start) {
+        start = { distance: Math.max(1, distance), zoom: currentZoom.current };
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      zoomTo(start.zoom * distance / start.distance,
+        (a.clientX + b.clientX) / 2 - rect.left,
+        (a.clientY + b.clientY) / 2 - rect.top);
+    }
+    const events = ["touchstart", "touchmove", "touchend", "touchcancel"];
+    events.forEach(type => el.addEventListener(type, handleTouch, { passive: false }));
+    return () => events.forEach(type => el.removeEventListener(type, handleTouch));
+  }, []);
+
+  function step(delta) {
+    const el = viewport.current;
+    zoomTo(zoom + delta, el.clientWidth / 2, el.clientHeight / 2);
+  }
+
+  return (
+    <>
+      <div className="report-controls">
+        {pdf && pdf.numPages > 1 && <span>{pdf.numPages} pages</span>}
+        <div>
+          <button type="button" aria-label="Zoom out" disabled={zoom === 100} onClick={() => step(-50)}>&minus;</button>
+          <span>{zoom}%</span>
+          <button type="button" aria-label="Zoom in" disabled={zoom === 300} onClick={() => step(50)}>+</button>
+        </div>
+      </div>
+      <div ref={viewport} className="report-viewport" tabIndex={0}>
+        <div style={{ width: zoom + "%" }}>
+          {pdf ? <PdfDocument pdf={pdf} viewport={viewport} /> :
+            <img src={url} alt={name} onError={onError} />}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Report({ appointmentId, file, close }) {
   const [url, setUrl] = useState("");
   const [pdf, setPdf] = useState(null);
   const [passwordRequest, setPasswordRequest] = useState(null);
-  const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(100);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const isPdf = file.content_type === "application/pdf";
@@ -117,28 +217,7 @@ function Report({ appointmentId, file, close }) {
           <button className="btn btn-primary" type="submit">Open PDF</button>
         </form>
       ) : !url || (isPdf && !pdf) ? <p role="status">Opening file…</p> : (
-        <>
-          <div className="report-controls">
-            {pdf && pdf.numPages > 1 && (
-              <div>
-                <button type="button" aria-label="Previous page" disabled={page === 1} onClick={() => setPage(page - 1)}>‹</button>
-                <span aria-live="polite">{page} / {pdf.numPages}</span>
-                <button type="button" aria-label="Next page" disabled={page === pdf.numPages} onClick={() => setPage(page + 1)}>›</button>
-              </div>
-            )}
-            <div>
-              <button type="button" aria-label="Zoom out" disabled={zoom === 100} onClick={() => setZoom(zoom - 50)}>−</button>
-              <span>{zoom}%</span>
-              <button type="button" aria-label="Zoom in" disabled={zoom === 300} onClick={() => setZoom(zoom + 50)}>+</button>
-            </div>
-          </div>
-          <div className="report-viewport" key={page} tabIndex={0}>
-            <div style={{ width: zoom + "%" }}>
-              {pdf ? <PdfPage pdf={pdf} number={page} /> :
-                <img src={url} alt={file.name} onError={() => setFailed(true)} />}
-            </div>
-          </div>
-        </>
+        <ReportViewer pdf={pdf} url={url} name={file.name} onError={() => setFailed(true)} />
       )}
       {url && !window.mediconnectApp && <a className="report-save" download={file.name} href={url}>Save a copy</a>}
     </ModalCard>

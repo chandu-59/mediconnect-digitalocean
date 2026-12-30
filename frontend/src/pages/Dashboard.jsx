@@ -265,6 +265,7 @@ export default function Dashboard() {
     Api.searchAppointments, { ...initialFilters, page_size: 5 }
   );
   const stats = data?.stats;
+  const [bookingOpen, setBookingOpen] = useState(false);
   const [booking, setBooking] = useState(null);
   const [saving, setSaving] = useState({});
   const [selectedAppointment, setSelectedAppointment] = useState(null);
@@ -295,6 +296,7 @@ export default function Dashboard() {
   }, [setPage]);
 
   const handleBooking = useCallback(created => {
+    setBookingOpen(false);
     setBooking(created);
     setFilters(initialFilters);
   }, [setFilters]);
@@ -363,12 +365,18 @@ export default function Dashboard() {
         onSaved={() => { setFollowUp(null); setFollowUpSaved(true); setFilters(initialFilters); }} />}
       {followUpSaved && <p role="status">Follow-up scheduled. The patient has been notified. <button className="btn btn-sm" onClick={() => setFollowUpSaved(false)}>Dismiss</button></p>}
       <DashboardSummary doctor={isDoctor} booking={booking} onDetails={setSelectedAppointment} />
-      <div className={`appointments-page ${user?.role === "doctor" ? "doctor-view" : ""}`}>
-        {/* Left: Form (patients only) */}
+      <div className="appointments-page">
         {user?.role === "patient" && (
-          <div className="form-container">
-            <h3>Book New Appointment</h3>
-            <AppointmentForm onCreated={handleBooking} />
+          <div>
+            <button type="button" id="book-appointment" className="btn btn-primary"
+              aria-haspopup="dialog" onClick={() => setBookingOpen(true)}>
+              Book appointment
+            </button>
+            {bookingOpen && (
+              <ModalCard title="Book appointment" onClose={() => setBookingOpen(false)}>
+                <AppointmentForm onCreated={handleBooking} />
+              </ModalCard>
+            )}
             {booking && (
               <p role="status" className="booking-confirmation">
                 Requested for {formatDateTime(booking.scheduled_at)}. Awaiting doctor approval.{" "}
@@ -380,7 +388,6 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Right: Appointments */}
         <div className="appointments-container">
           {/* Statistics Cards (Doctor only) */}
           {isDoctor && (

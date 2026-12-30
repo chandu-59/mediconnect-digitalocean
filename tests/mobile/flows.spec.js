@@ -27,6 +27,12 @@ function twoPageReport() {
   return Buffer.from(pdf + xref + `trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF`);
 }
 
+async function openBooking(page) {
+  await expect(page.locator(".appointment-form")).toHaveCount(0);
+  await page.locator("#book-appointment").tap();
+  await expect(page.getByRole("dialog", { name: "Book appointment" })).toBeVisible();
+}
+
 async function checkReport(page, embedded) {
   const original = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 568 });
@@ -41,22 +47,40 @@ async function checkReport(page, embedded) {
   if (embedded) await page.evaluate(() => { window.mediconnectApp = { postMessage() {} }; });
   await button.tap();
   const dialog = page.getByRole("dialog", { name: reportName });
-  const canvas = dialog.locator("canvas");
-  const pixel = () => canvas.evaluate(el => Array.from(el.getContext("2d").getImageData(10, 10, 1, 1).data));
+  const viewport = dialog.locator(".report-viewport");
+  const canvas = dialog.locator("canvas").first();
+  const second = dialog.getByLabel("Page 2 of 2");
+  const pixel = (target = canvas) => target.evaluate(el => Array.from(el.getContext("2d").getImageData(10, 10, 1, 1).data));
   await expect(canvas).toBeVisible({ timeout: 12000 });
   expect(await pixel()).toEqual([255, 0, 0, 255]);
   await expect(dialog.locator("a[download]")).toHaveCount(embedded ? 0 : 1);
-  await dialog.getByLabel("Next page").tap();
-  await expect(canvas).toBeVisible();
-  expect(await pixel()).toEqual([0, 0, 255, 255]);
+  await viewport.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(second).toBeInViewport();
+  expect(await pixel(second)).toEqual([0, 0, 255, 255]);
+  async function pinch(from, to) {
+    await viewport.evaluate((el, [start, end]) => {
+      const rect = el.getBoundingClientRect();
+      for (const [type, distance] of [["touchstart", start], ["touchmove", end], ["touchend", 0]]) {
+        const touches = distance ? [-1, 1].map(sign => ({
+          clientX: rect.left + rect.width / 2 + sign * distance / 2,
+          clientY: rect.top + rect.height / 2,
+        })) : [];
+        el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { touches }));
+      }
+    }, [from, to]);
+  }
+  await pinch(60, 120);
+  await expect(dialog.getByText("200%")).toBeVisible();
+  await pinch(120, 60);
+  await expect(dialog.getByText("100%")).toBeVisible();
   await dialog.getByLabel("Zoom in").tap();
   await expect(dialog.getByText("150%")).toBeVisible();
   await page.setViewportSize({ width: 568, height: 320 });
   await expect(dialog.getByLabel("Close dialog")).toBeInViewport();
-  await expect(canvas).toBeInViewport();
+  await expect(viewport).toBeInViewport();
   await expect.poll(() => dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await dialog.getByLabel("Previous page").tap();
-  await expect(canvas).toBeVisible();
+  await viewport.evaluate(el => { el.scrollTop = 0; });
+  await expect(canvas).toBeInViewport();
   expect(await pixel()).toEqual([255, 0, 0, 255]);
   await dialog.getByLabel("Close dialog").tap();
   if (embedded) await page.evaluate(() => { delete window.mediconnectApp; });
@@ -222,7 +246,7 @@ test.describe("Android WebView session", () => {
       await expect(tour).toHaveCount(0);
       await guide.tap();
       await consent(page);
-      await expect(tour.getByRole("heading")).toHaveText(role === "doctor" ? "Set your working hours" : "Choose a doctor");
+      await expect(tour.getByRole("heading")).toHaveText(role === "doctor" ? "Set your working hours" : "Book an appointment");
       await skipTour(page);
       await page.reload();
       await expect(page.locator(".appointments-table")).toBeVisible();
@@ -345,6 +369,7 @@ test("an expired time disappears and clears the selection while booking", async 
     json: { today: date, days: [{ date, slots: slots.slice(requests++) }], next: null },
   }));
   await visit(page, "/dashboard");
+  await openBooking(page);
   const form = page.locator(".appointment-form");
   await form.locator("select").selectOption("1");
   await form.getByText("9:00 AM").tap();
@@ -370,6 +395,7 @@ test("patient can recover from a slot taken during booking", async ({ page }) =>
   const other = await account("patient", phone(12));
   const doctorId = doctor.user.doctor_id;
   await register(page, 10, false);
+  await openBooking(page);
   const form = page.locator(".appointment-form");
   const submit = form.locator("[type=submit]");
   const select = form.getByLabel("Doctor", { exact: true });
@@ -422,6 +448,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await patient.route("**/*", route => new URL(route.request().url()).origin === "http://127.0.0.1:8765"
       ? route.continue() : route.abort());
     const profile = await register(patient, 2, false);
+    await openBooking(patient);
     await patient.locator("[name=doctor]").selectOption(String(user.doctor_id));
     const dates = patient.getByRole("group", { name: "Available dates" });
     const times = patient.getByRole("group", { name: "Available times" });
@@ -552,6 +579,7 @@ test("doctor availability, patient booking, appointment updates, notifications a
     await expect(patient.getByText(/Synthetic kit/)).toBeVisible();
     await save(patient, () => patient.getByText("Request renewal").tap(), "/medi-kit/");
     await visit(patient, "/dashboard");
+    await openBooking(patient);
     await patient.locator("[name=doctor]").selectOption(String(user.doctor_id));
     await nextMonday.tap();
     await expect(times.getByText("10:30 AM")).toHaveCount(0);
@@ -910,6 +938,7 @@ test("rescheduling between slots hides both overlapping times on the booking scr
       ? route.continue() : route.abort());
     await register(patient, 22, false);
     const chooseDay = async () => {
+      await openBooking(patient);
       await patient.locator("[name=doctor]").selectOption(String(doctor.doctor_id));
       await patient.getByRole("group", { name: "Available dates" }).getByRole("button").nth(1).tap();
     };
@@ -1015,6 +1044,7 @@ test("guided first visit, prescription history and scheduling a follow-up", asyn
       ? route.continue() : route.abort());
     await register(patient, 31, false);
     await expect(patient.getByRole("button", { name: "Take a dashboard tour" })).toBeVisible();
+    await openBooking(patient);
     await patient.locator("#booking-doctor").selectOption(String(account.doctor_id));
     await patient.getByText("9:15 AM", {exact:true}).tap();
     await patient.locator("#booking-reason").fill("First consultation");
@@ -1176,13 +1206,14 @@ for (const doctor of [false, true]) {
     const tour = page.getByRole("dialog", {name:"Dashboard tour"});
     const replay = page.getByRole("button", {name:"Take a dashboard tour"});
     const next = tour.getByRole("button", {name:"Next", exact:true});
-    const first = doctor ? "Set your working hours" : "Choose a doctor";
+    const count = doctor ? 8 : 6;
+    const first = doctor ? "Set your working hours" : "Book an appointment";
     await expect(tour).toHaveCount(0);
     await babyDoctor(page).tap();
     await consent(page);
     await expect(tour.getByRole("heading")).toHaveText(first);
     await next.tap();
-    await expect(tour).toContainText("Step 2 of 8");
+    await expect(tour).toContainText(`Step 2 of ${count}`);
     await tour.getByText("Back", {exact:true}).tap();
     await expect(tour.getByRole("heading")).toHaveText(first);
     await skipTour(page);
@@ -1190,8 +1221,8 @@ for (const doctor of [false, true]) {
     await expect(tour).toHaveCount(0);
     await replay.tap();
     await consent(page);
-    for (let i = 1; i <= 8; i++) {
-      await expect(tour).toContainText(`Step ${i} of 8`);
+    for (let i = 1; i <= count; i++) {
+      await expect(tour).toContainText(`Step ${i} of ${count}`);
       await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
       await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
       const overlap = await tour.evaluate(el => {
@@ -1200,7 +1231,7 @@ for (const doctor of [false, true]) {
         return ring.bottom > panel.top && ring.top < panel.bottom && ring.left < panel.right && ring.right > panel.left;
       });
       expect(overlap, "step " + i).toBe(false);
-      if (i < 8) await next.tap();
+      if (i < count) await next.tap();
     }
     await tour.getByText("Finish", {exact:true}).tap();
     await expect(replay).toBeFocused();

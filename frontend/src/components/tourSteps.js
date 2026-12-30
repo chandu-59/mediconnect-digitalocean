@@ -1,7 +1,5 @@
 const patientSteps = [
-  ["#booking-doctor", "Choose a doctor", "Start here to book a visit. Pick a doctor to see available dates and times, then choose a time that works for you."],
-  ["#booking-reason", "Tell your doctor why", "Briefly describe the reason for your visit. This helps your doctor prepare."],
-  ["#reports", "Share reports if needed", "Attach up to three reports or photos, then press Book appointment to request your time. You can also book without files."],
+  ["#book-appointment", "Book an appointment", "Choose a doctor and time, then describe your visit. You can attach up to three reports or photos before sending your request."],
   [".appt-toolbar-controls", "Track your appointments", "Search by doctor or booking code. Awaiting approval means your doctor still needs to confirm. Open appointment details to request changes on WhatsApp."],
   [".appt-toolbar .btn-primary", "Your Medi-Kit", "Check which medicines your doctor provided, request a kit or ask for a renewal."],
   ['.nav-links a[href="/my-visits"]', "Visits & prescriptions", "Open Visits & prescriptions in the menu to see past visits and prescriptions saved by your doctor."],
