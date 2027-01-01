@@ -1172,7 +1172,7 @@ test("password recovery keeps the role, confirms a password and clears the link 
 });
 
 
-test("baby doctor waves, settles behind the Tour tab and stays there with reduced motion", async ({ page }) => {
+test("baby doctor greets once, then stays behind the Tour tab across pages", async ({ page }) => {
   await visit(page, "/");
   const guide = babyDoctor(page);
   const character = guide.locator(".baby-doctor");
@@ -1194,6 +1194,10 @@ test("baby doctor waves, settles behind the Tour tab and stays there with reduce
   expect(greeting.hands).toBe("0");
   expect(resting.hands).toBe("1");
   expect(resting.top).toBeGreaterThan(greeting.top + 10);
+  await page.getByRole("link", { name: "Create an account" }).tap();
+  await expect(page.getByLabel("First name")).toBeVisible();
+  await expect(character).toBeVisible();
+  expect(await character.evaluate(el => el.getAnimations({ subtree: true }).some(a => a.playState === "running"))).toBe(false);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(() => sample(0)).toEqual(resting);
 });
@@ -1274,8 +1278,12 @@ for (const doctor of [false, true]) {
     await babyDoctor(page).tap();
     await consent(page);
     await expect(tour.getByRole("heading")).toHaveText(first);
+    await expect(tour.getByRole("button", { name: "Back" })).toHaveCount(0);
+    const firstScrollY = await page.evaluate(() => window.scrollY);
     await next.tap();
     await expect(tour).toContainText(`Step 2 of ${count}`);
+    // Both patient controls already have room for the guide at this size.
+    if (!doctor) expect(await page.evaluate(() => window.scrollY)).toBe(firstScrollY);
     await tour.getByText("Back", {exact:true}).tap();
     await expect(tour.getByRole("heading")).toHaveText(first);
     await skipTour(page);
@@ -1289,6 +1297,7 @@ for (const doctor of [false, true]) {
       await expect(host).toBeVisible();
       await expect(host.locator("img")).toHaveJSProperty("naturalWidth", 768);
       await expect(host).toBeInViewport({ratio: 1});
+      expect(await host.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
       await expect(page.locator(".tour-doctor")).toBeHidden();
       await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
       await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
@@ -1313,6 +1322,10 @@ for (const doctor of [false, true]) {
     await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
     await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
     await expect(next).toBeInViewport({ratio: 1});
+    if (!doctor) {
+      const booking = await page.locator("#book-appointment").boundingBox();
+      expect((await tour.locator(".tour-panel").boundingBox()).y).toBeGreaterThan(booking.y + booking.height);
+    }
     await page.keyboard.press("Escape");
     await expect(tour).toHaveCount(0);
     await expect(replay).toBeFocused();

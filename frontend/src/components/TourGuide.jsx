@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import BabyDoctor, { TourHost } from "./BabyDoctor";
@@ -13,9 +13,10 @@ export default function TourGuide({ children }) {
   const { user } = useAuth();
   const { pathname, key } = useLocation();
   const [tour, setTour] = useState(null);
+  const closeTour = useCallback(() => setTour(null), []);
 
   // Never carry a prompt, spotlight or consent over to another page or account.
-  useLayoutEffect(() => setTour(null), [key, user?.id]);
+  useLayoutEffect(closeTour, [key, user?.id, closeTour]);
 
   function requestTour(trigger) {
     trigger.focus({ preventScroll: true });
@@ -25,10 +26,10 @@ export default function TourGuide({ children }) {
   return (
     <TourContext.Provider value={requestTour}>
       {children}
-      {tour && <TourDialog tour={tour} onClose={() => setTour(null)} />}
+      {tour && <TourDialog tour={tour} onClose={closeTour} />}
       <button type="button" className="tour-doctor" aria-haspopup="dialog"
         aria-label="Tour with the baby doctor" onClick={event => requestTour(event.currentTarget)}>
-        <BabyDoctor key={key} />
+        <BabyDoctor />
         <span className="tour-tab">Tour</span>
       </button>
     </TourContext.Provider>
@@ -39,9 +40,10 @@ const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 
 // Measure the real controls so the guide follows text wrapping, rotation and the sticky header.
 function placeStep(dialog, target, panel, ring) {
-  const gap = 16;
   const width = dialog.clientWidth;
   const height = dialog.clientHeight;
+  const gap = height <= 440 ? 8 : 14;
+  const pad = 4;
   const headerBottom = document.querySelector(".header-bar")?.getBoundingClientRect().bottom ?? 0;
   const inHeader = target.closest(".header-bar");
   const menu = target.closest(".header-menu");
@@ -51,13 +53,17 @@ function placeStep(dialog, target, panel, ring) {
     menu.scrollTop += target.getBoundingClientRect().top - menu.getBoundingClientRect().top - 12;
   } else if (!inHeader) {
     const box = target.getBoundingClientRect();
-    const room = height - headerBottom - card.height - 3 * gap;
-    const top = headerBottom + gap + Math.max(0, (room - box.height) / 2);
-    window.scrollBy({ top: box.top - top, behavior: "instant" });
+    // Keep the page still when the target and its guide already fit together.
+    const visible = box.top >= headerBottom + gap && box.bottom <= height - gap;
+    const space = Math.max(box.top - headerBottom, height - box.bottom);
+    if (!visible || space < card.height + 2 * gap + pad) {
+      const room = height - headerBottom - card.height - 3 * gap;
+      const top = headerBottom + gap + Math.max(0, (room - box.height) / 2);
+      window.scrollBy({ top: box.top - top, behavior: "instant" });
+    }
   }
 
   const box = target.getBoundingClientRect();
-  const pad = 4;
   const x = Math.max(pad, box.left - pad);
   const y = Math.max(inHeader ? pad : headerBottom + pad, box.top - pad);
   let right = Math.min(width - pad, box.right + pad);
@@ -146,11 +152,10 @@ function TourDialog({ tour, onClose }) {
           <div className="tour-header">
             <TourHost wave />
             <div>
-              <span className="tour-label">{tour.label} tour</span>
               <h2 id="tour-question">Want a quick tour?</h2>
+              <p id="tour-detail">{steps.length === 1 ? "I have one tip for this page." : `I’ll show you around in ${steps.length} steps.`}</p>
             </div>
           </div>
-          <p id="tour-detail">Hi, I’m your baby doctor! Let me show you around in {steps.length === 1 ? "one step" : `${steps.length} steps`}. You can stop anytime.</p>
           <div className="tour-controls">
             <button type="button" onClick={onClose}>Not now</button>
             <button type="button" className="tour-next" onClick={() => setIndex(0)}>Start tour</button>
@@ -169,21 +174,15 @@ function TourDialog({ tour, onClose }) {
           <div className="tour-header">
             <TourHost wave={last} />
             <div>
-              <div className="tour-progress">
-                <span className="tour-label">Baby Doctor</span>
-                <span>Step {index + 1} of {steps.length}</span>
-              </div>
-              <div className="tour-track" aria-hidden="true">
-                <div style={{ width: (index + 1) / steps.length * 100 + "%" }} />
-              </div>
+              <div className="tour-progress">Step {index + 1} of {steps.length}</div>
+              <h2>{title}</h2>
             </div>
           </div>
-          <h2>{title}</h2>
           <p>{description}</p>
         </div>
         <div className="tour-controls">
           <button type="button" className="tour-skip" onClick={onClose}>Skip tour</button>
-          <button type="button" disabled={!index} onClick={() => setIndex(index - 1)}>Back</button>
+          {index > 0 && <button type="button" onClick={() => setIndex(index - 1)}>Back</button>}
           <button type="button" className="tour-next" ref={next}
             onClick={() => last ? onClose() : setIndex(index + 1)}>{last ? "Finish" : "Next"}</button>
         </div>
