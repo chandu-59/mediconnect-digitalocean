@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import BabyDoctor from "./BabyDoctor";
+import BabyDoctor, { TourHost } from "./BabyDoctor";
 import { screenTour } from "./tourSteps";
 import "../styles/DashboardTour.css";
 import "../styles/BabyDoctor.css";
@@ -143,8 +143,14 @@ function TourDialog({ tour, onClose }) {
         aria-describedby="tour-detail" onCancel={event => { event.preventDefault(); onClose(); }}
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
         <div className="tour-panel">
-          <h2 id="tour-question">Want a quick tour?</h2>
-          <p id="tour-detail">{tour.title} · {steps.length} {steps.length === 1 ? "step" : "steps"}. You can stop anytime.</p>
+          <div className="tour-header">
+            <TourHost wave />
+            <div>
+              <span className="tour-label">{tour.label} tour</span>
+              <h2 id="tour-question">Want a quick tour?</h2>
+            </div>
+          </div>
+          <p id="tour-detail">Hi, I’m your baby doctor! Let me show you around in {steps.length === 1 ? "one step" : `${steps.length} steps`}. You can stop anytime.</p>
           <div className="tour-controls">
             <button type="button" onClick={onClose}>Not now</button>
             <button type="button" className="tour-next" onClick={() => setIndex(0)}>Start tour</button>
@@ -160,12 +166,17 @@ function TourDialog({ tour, onClose }) {
       <div ref={ring} className="tour-ring" aria-hidden="true" />
       <div ref={panel} className="tour-panel">
         <div aria-live="polite" aria-atomic="true">
-          <div className="tour-progress">
-            <span>{tour.label} tour</span>
-            <span>Step {index + 1} of {steps.length}</span>
-          </div>
-          <div className="tour-track" aria-hidden="true">
-            <div style={{ width: (index + 1) / steps.length * 100 + "%" }} />
+          <div className="tour-header">
+            <TourHost wave={last} />
+            <div>
+              <div className="tour-progress">
+                <span className="tour-label">Baby Doctor</span>
+                <span>Step {index + 1} of {steps.length}</span>
+              </div>
+              <div className="tour-track" aria-hidden="true">
+                <div style={{ width: (index + 1) / steps.length * 100 + "%" }} />
+              </div>
+            </div>
           </div>
           <h2>{title}</h2>
           <p>{description}</p>

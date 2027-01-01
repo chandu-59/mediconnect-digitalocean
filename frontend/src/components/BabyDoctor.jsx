@@ -1,6 +1,14 @@
 import React, { useState } from "react";
 import poses from "../styles/assets/baby-doctor.webp";
 
+export function TourHost({ wave = false }) {
+  return (
+    <span className={`baby-doctor tour-host ${wave ? "wave" : "guide"}`} aria-hidden="true">
+      <img src={poses} alt="" />
+    </span>
+  );
+}
+
 export default function BabyDoctor() {
   const [ready, setReady] = useState(false);
 

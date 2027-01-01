@@ -102,6 +102,9 @@ const babyDoctor = page => page.getByRole("button", { name: "Tour with the baby 
 async function consent(page) {
   const prompt = page.getByRole("dialog", { name: "Want a quick tour?" });
   await expect(prompt.locator(".tour-panel")).toBeInViewport({ ratio: 1 });
+  await expect(prompt.locator(".tour-host.wave")).toBeVisible();
+  await expect(prompt.locator(".tour-host img")).toHaveJSProperty("naturalWidth", 768);
+  await expect(page.locator(".tour-doctor")).toBeHidden();
   await expect(page.locator(".tour-ring")).toHaveCount(0);
   await prompt.getByRole("button", { name: "Start tour" }).tap();
 }
@@ -1213,6 +1216,9 @@ test("baby doctor tours stay on the current screen and preserve form entries", a
   await doctor.tap();
   await consent(page);
   await expect(page.getByRole("heading", { name: "Choose your role" })).toBeVisible();
+  const host = page.getByRole("dialog").locator(".tour-host");
+  await expect(host).toBeVisible();
+  expect(await host.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.getByText("Skip tour").tap();
   await expect(page.locator("[name=phone]")).toHaveValue("9988776655");
   for (const path of ["/doctor-login", "/signup", "/doctor-signup", "/reset-password", "/unauthorized"]) {
@@ -1279,6 +1285,11 @@ for (const doctor of [false, true]) {
     await consent(page);
     for (let i = 1; i <= count; i++) {
       await expect(tour).toContainText(`Step ${i} of ${count}`);
+      const host = tour.locator(i === count ? ".tour-host.wave" : ".tour-host.guide");
+      await expect(host).toBeVisible();
+      await expect(host.locator("img")).toHaveJSProperty("naturalWidth", 768);
+      await expect(host).toBeInViewport({ratio: 1});
+      await expect(page.locator(".tour-doctor")).toBeHidden();
       await expect(tour.locator(".tour-panel")).toBeInViewport({ratio: 1});
       await expect(tour.locator(".tour-ring")).toBeInViewport({ratio: 1});
       const overlap = await tour.evaluate(el => {

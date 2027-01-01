@@ -27,7 +27,7 @@
   z-index: 1;
   filter: drop-shadow(0 1px 1px #fff9) drop-shadow(0 2px 3px #10274b33);
 }
-.baby-doctor:not(.ready) { visibility: hidden; }
+.tour-doctor .baby-doctor:not(.ready) { visibility: hidden; }
 .doctor-window {
   position: absolute;
   inset: 0 0 13%;
@@ -76,7 +76,7 @@
 }
 .tour-doctor:is(:hover, :focus-visible) .tour-tab { background: #194bc2; }
 .tour-doctor:focus-visible { outline-offset: -2px; }
-.dashboard-tour[open] + .tour-doctor,
+:is(.tour-invite, .dashboard-tour)[open] + .tour-doctor,
 body:has(.modal-backdrop, .route-loading) .tour-doctor {
   visibility: hidden;
 }
@@ -105,8 +105,8 @@ body:has(.modal-backdrop, .route-loading) .tour-doctor {
 
 .tour-invite {
   position: fixed;
-  inset: auto var(--doctor-right) calc(var(--doctor-height) + var(--doctor-bottom) + 10px) auto;
-  width: min(320px, 100% - var(--doctor-right) - 12px);
+  inset: auto var(--doctor-right) calc(var(--doctor-bottom) + 12px) auto;
+  width: min(360px, 100% - var(--doctor-right) - 12px);
   max-width: none;
   max-height: none;
   color: var(--gray-900);
@@ -117,24 +117,26 @@ body:has(.modal-backdrop, .route-loading) .tour-doctor {
   overflow: visible;
 }
 .tour-invite::backdrop { background: rgb(8 22 48 / 24%); }
-.tour-invite::after {
-  content: "";
-  position: absolute;
-  right: calc(var(--doctor-size) * .42);
-  bottom: -8px;
-  width: 16px;
-  height: 16px;
-  background: var(--bg-card, white);
-  transform: rotate(45deg);
-}
 .tour-invite .tour-panel {
   position: relative;
   width: 100%;
-  max-height: calc(100vh - var(--doctor-height) - var(--doctor-bottom) - 28px);
-  max-height: calc(100dvh - var(--doctor-height) - var(--doctor-bottom) - 28px);
+  max-height: calc(100vh - var(--doctor-bottom) - 28px);
+  max-height: calc(100dvh - var(--doctor-bottom) - 28px);
 }
 .tour-invite .tour-controls { flex-wrap: wrap; }
 .tour-invite .tour-controls button { flex: 1; min-height: 44px; }
+
+/* Show a full pose above the speech bubble, without the launcher's cutout hands. */
+.tour-host {
+  position: relative;
+  align-self: flex-end;
+  flex: none;
+  width: var(--host-size);
+  height: calc(var(--host-size) * .95);
+  overflow: hidden;
+  filter: none;
+}
+.tour-host.wave img { transform: translate(-33.3333%, 0); }
 
 @media (prefers-reduced-motion: no-preference) {
   .baby-doctor.ready .doctor-pose {
@@ -143,9 +145,10 @@ body:has(.modal-backdrop, .route-loading) .tour-doctor {
   }
   .baby-doctor.ready .doctor-pose img { animation: doctor-wave 3.6s step-end; }
   .baby-doctor.ready .doctor-hands { animation: doctor-grip 3.6s ease-out; }
-  .tour-invite[open] + .tour-doctor .doctor-pose,
   .tour-doctor:focus-visible .doctor-pose { transform: translate(3%, 4%); }
   .tour-invite[open] { animation: doctor-invite .2s var(--ease-out); }
+  .tour-host.wave img { animation: host-wave .95s step-end; }
+  .tour-host.guide img { animation: host-blink 1.2s step-end; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .tour-doctor:hover .doctor-pose { transform: translate(3%, 4%); }
@@ -174,4 +177,13 @@ body:has(.modal-backdrop, .route-loading) .tour-doctor {
 }
 @keyframes doctor-invite {
   from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes host-wave {
+  0%, 50% { transform: translate(0, 0); }
+  12%, 37%, 62%, 87% { transform: translate(-33.3333%, 0); }
+  25%, 75% { transform: translate(-66.6667%, 0); }
+}
+@keyframes host-blink {
+  80% { transform: translate(-66.6667%, -50%); }
+  90% { transform: translate(-33.3333%, -50%); }
 }
